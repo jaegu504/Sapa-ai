@@ -698,4 +698,13 @@ export const TR: Record<string, string> = {
   "Sembunyikan kata sandi": "Şifreyi gizle",
   "Server tersimpan": "Sunucu kayıtlı",
   "Tampilkan kata sandi": "Şifreyi göster",
+  "Buka WhatsApp di HP Anda, lalu ketik kodenya.": "Telefonunuzda WhatsApp'ı açıp kodu yazın.",
+  "WhatsApp Business tidak ditemukan di HP ini.": "Bu telefonda WhatsApp Business bulunamadı.",
+  "WhatsApp tidak ditemukan di HP ini.": "Bu telefonda WhatsApp bulunamadı.",
+  "Tersalin": "Kopyalandı",
+  "Salin kode": "Kodu kopyala",
+  "Buka WA Business": "WA Business'ı aç",
+  "Buka WhatsApp": "WhatsApp'ı aç",
+  "Ketuk \"Tautkan dengan nomor telepon\", lalu tempel atau ketik kode ini.": "\"Telefon numarasıyla bağla\"ya dokunun, sonra bu kodu yapıştırın veya yazın.",
+  "Sudah menautkan WhatsApp di aplikasi Kirimrasa? Sapa memakainya otomatis kalau servernya sama dan sudah diperbarui (Deploy latest commit). Kalau tetap belum muncul, tautkan sekali di sini.": "WhatsApp'ı Kirimrasa uygulamasında bağladınız mı? Sunucu aynıysa ve güncellendiyse (Deploy latest commit) Sapa onu otomatik kullanır. Yine görünmüyorsa burada bir kez bağlayın.",
 };

@@ -66,6 +66,20 @@ public class WhatsAppLauncherPlugin extends Plugin {
         }
     }
 
+    /** Opens WhatsApp (or WhatsApp Business) on its home screen, e.g. to type a linking code. */
+    @PluginMethod
+    public void openWhatsAppHome(PluginCall call) {
+        String pkg = "business".equalsIgnoreCase(call.getString("appType", "regular")) ? "com.whatsapp.w4b" : "com.whatsapp";
+        Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+        if (launch == null) {
+            call.reject("NOT_INSTALLED");
+            return;
+        }
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(launch);
+        call.resolve();
+    }
+
     @PluginMethod
     public void openWhatsApp(PluginCall call) {
         String phone = call.getString("phone", "");

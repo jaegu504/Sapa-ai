@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { t } from '../../i18n';
-import { AlertCircle, Check, CheckCircle2, Eye, EyeOff, Loader2, Server, Smartphone, X } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, Loader2, Server, Smartphone, X } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { WhatsAppLauncher } from '../../utils/whatsapp';
+import { tapHaptic } from '../../services/haptics';
 import { Sheet } from '../ui/Sheet';
 import {
   disconnectWa, errorText, getServerLink, getWaAccounts, isLinked, normalizeServerUrl, requestPairingCode,
@@ -41,6 +44,37 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
   const [confirmOff, setConfirmOff] = useState<WaAccountId | null>(null);
   const [accountError, setAccountError] = useState('');
   const [showPw, setShowPw] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [openError, setOpenError] = useState('');
+
+  const copyCode = async (code: string) => {
+    tapHaptic();
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      // Older WebViews without the async clipboard API
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  const openWa = async (id: WaAccountId) => {
+    tapHaptic();
+    setOpenError('');
+    const appType = id === 'business' ? 'business' : 'regular';
+    if (!Capacitor.isNativePlatform()) return setOpenError(t('Buka WhatsApp di HP Anda, lalu ketik kodenya.'));
+    try {
+      await WhatsAppLauncher.openWhatsAppHome({ appType });
+    } catch {
+      setOpenError(id === 'business' ? t('WhatsApp Business tidak ditemukan di HP ini.') : t('WhatsApp tidak ditemukan di HP ini.'));
+    }
+  };
 
   const showAccounts = (list: WaAccount[] | null) => {
     setAccounts(list);
@@ -361,10 +395,24 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
                                     </motion.span>
                                   ))}
                                 </p>
+                                <div className="mb-3 flex gap-2">
+                                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => copyCode(pairing.code!)} className="press flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full text-[14px] font-semibold bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10">
+                                    <AnimatePresence mode="popLayout" initial={false}>
+                                      <motion.span key={copied ? 'ok' : 'copy'} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.5, opacity: 0, transition: { duration: 0.1 } }} transition={{ type: 'spring', stiffness: 500, damping: 22 }} className="inline-flex items-center gap-1.5">
+                                        {copied ? <Check className="w-4 h-4 text-emerald-600" strokeWidth={3} /> : <Copy className="w-4 h-4" />}
+                                        {copied ? t('Tersalin') : t('Salin kode')}
+                                      </motion.span>
+                                    </AnimatePresence>
+                                  </motion.button>
+                                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => openWa(a.id)} className="press flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full text-[14px] font-semibold text-white bg-[#25D366]">
+                                    <ExternalLink className="w-4 h-4" />{a.id === 'business' ? t('Buka WA Business') : t('Buka WhatsApp')}
+                                  </motion.button>
+                                </div>
+                                {openError && <p className="mb-2 text-xs text-rose-500">{openError}</p>}
                                 <ol className="text-left text-[13px] text-slate-600 dark:text-slate-300 list-decimal pl-5 space-y-0.5">
                                   <li>{t("Buka WhatsApp di HP dengan nomor itu.")}</li>
                                   <li>{t("Ketuk Setelan (atau titik tiga) → Perangkat tertaut → Tautkan perangkat.")}</li>
-                                  <li>{t("Ketuk \"Tautkan dengan nomor telepon\", lalu ketik kode ini.")}</li>
+                                  <li>{t("Ketuk \"Tautkan dengan nomor telepon\", lalu tempel atau ketik kode ini.")}</li>
                                 </ol>
                                 <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />{t("Menunggu WhatsApp…")}
@@ -379,6 +427,11 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
                   </motion.div>
                 ))}
               </div>
+              {!accounts.some(isLinked) && !pairing && (
+                <p className="mt-2 px-1 text-xs text-slate-500 dark:text-slate-400">
+                  {t('Sudah menautkan WhatsApp di aplikasi Kirimrasa? Sapa memakainya otomatis kalau servernya sama dan sudah diperbarui (Deploy latest commit). Kalau tetap belum muncul, tautkan sekali di sini.')}
+                </p>
+              )}
               <AnimatePresence>
                 {accounts.some(isLinked) && !pairing && (
                   <motion.p
