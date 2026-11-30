@@ -32,6 +32,7 @@ import {
   setDailyLimit, setGapDays, setSapaBanyakEnabled, type WaAccount,
 } from '../../services/sapaBanyakService';
 import { SapaBanyakSheet, accountName } from './SapaBanyakSheet';
+import { Switch } from '../ui/Switch';
 
 export interface SettingsViewProps {
   contactsCount: number;
@@ -75,6 +76,16 @@ const Group: React.FC<{ title?: string; children: React.ReactNode }> = ({ title,
       {children}
     </div>
   </section>
+);
+
+const rowIn = { hidden: { opacity: 0, y: -6 }, shown: { opacity: 1, y: 0, transition: { duration: 0.22, ease: [0.16, 1, 0.3, 1] } } } as const;
+
+/** Row value with a small status dot (green = ok, amber = needs attention, grey = not set). */
+const StatusValue: React.FC<{ tone: 'ok' | 'warn' | 'idle'; text: string }> = ({ tone, text }) => (
+  <span className="inline-flex items-center gap-1.5">
+    <span className={`w-2 h-2 rounded-full ${tone === 'ok' ? 'bg-emerald-500' : tone === 'warn' ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
+    {text}
+  </span>
 );
 
 const Icon: React.FC<{ color: string; children: React.ReactNode }> = ({ color, children }) => (
@@ -134,6 +145,10 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
   }, [banyakOn]);
 
   const linkedWa = (waAccounts ?? []).filter(isLinked);
+  const toggleBanyak = (on: boolean) => {
+    setSapaBanyakEnabled(on);
+    setBanyakOn(on);
+  };
   useEffect(() => {
     if (!props.isSapaBanyakOpen) setHasServer(!!getServerLink());
   }, [props.isSapaBanyakOpen]);
@@ -156,65 +171,85 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
 
       <div data-tour="settings-sapa-banyak">
       <Group title={t("Sapa banyak · Beta")}>
-        {/* label: the whole row toggles, not just the 20px box */}
-        <label className="block cursor-pointer">
-        <Row icon={<Icon color="bg-emerald-500"><Send className="w-4 h-4" /></Icon>} label={t("Sapa banyak")}>
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label={t("Sapa banyak")}
-            checked={banyakOn}
-            onChange={(e) => {
-              setSapaBanyakEnabled(e.target.checked);
-              setBanyakOn(e.target.checked);
-            }}
-            className="w-5 h-5 accent-emerald-500"
-          />
-        </Row>
-        </label>
-        {banyakOn && (
-          <>
-            <Row
-              icon={<Icon color="bg-slate-500"><Server className="w-4 h-4" /></Icon>}
-              label={t("Server")}
-              value={!hasServer ? t('Belum diatur') : waAccounts ? t('Tersambung') : t('Belum tersambung')}
-              onClick={() => props.onSapaBanyakOpenChange(true)}
-            />
-            <Row
-              icon={<Icon color="bg-green-500"><Smartphone className="w-4 h-4" /></Icon>}
-              label={t("Akun WhatsApp")}
-              value={linkedWa.length ? t('{name} siap', { name: linkedWa.map((a) => accountName(a.id)).join(' + ') }) : t('Belum tersambung')}
-              onClick={() => props.onSapaBanyakOpenChange(true)}
-            />
-            {hasServer && props.onOpenBulkReplies && (
-              <Row icon={<Icon color="bg-blue-500"><MessageCircle className="w-4 h-4" /></Icon>} label={t("Balasan")} onClick={props.onOpenBulkReplies} />
-            )}
-            <Row icon={<Icon color="bg-orange-500"><Gauge className="w-4 h-4" /></Icon>} label={t("Batas per hari")}>
-              <select
-                aria-label={t("Batas pesan per hari")}
-                value={dailyLimit}
-                onChange={(e) => {
-                  setDailyLimit(Number(e.target.value));
-                  setDailyLimitState(Number(e.target.value));
-                }}
-                className="px-2.5 py-1 rounded-lg text-[15px] bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 focus:outline-none">
-                {DAILY_LIMIT_OPTIONS.map((n) => <option key={n} value={n}>{t('{n} pesan', { n })}</option>)}
-              </select>
-            </Row>
-            <Row icon={<Icon color="bg-purple-500"><Hourglass className="w-4 h-4" /></Icon>} label={t("Jeda per orang")}>
-              <select
-                aria-label={t("Jeda sebelum orang yang sama dikirimi pesan massal lagi")}
-                value={gapDays}
-                onChange={(e) => {
-                  setGapDays(Number(e.target.value));
-                  setGapDaysState(Number(e.target.value));
-                }}
-                className="px-2.5 py-1 rounded-lg text-[15px] bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 focus:outline-none">
-                {GAP_DAY_OPTIONS.map((n) => <option key={n} value={n}>{n ? t('{n} hari', { n }) : t('Tanpa jeda')}</option>)}
-              </select>
-            </Row>
-          </>
-        )}
+        {/* The whole row toggles; the switch alone is too small a target. */}
+        <div role="presentation" className="cursor-pointer" onClick={() => toggleBanyak(!banyakOn)}>
+          <Row icon={<Icon color="bg-emerald-500"><Send className="w-4 h-4" /></Icon>} label={t("Sapa banyak")}>
+            <Switch checked={banyakOn} onChange={toggleBanyak} label={t("Sapa banyak")} />
+          </Row>
+        </div>
+        <AnimatePresence initial={false}>
+          {banyakOn && (
+            <motion.div
+              key="banyak-rows"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1, transition: { duration: 0.28, ease: [0.16, 1, 0.3, 1] } }}
+              exit={{ height: 0, opacity: 0, transition: { duration: 0.15, ease: [0.7, 0, 0.84, 0] } }}
+              className="overflow-hidden"
+            >
+              <motion.div
+                initial="hidden"
+                animate="shown"
+                variants={{ shown: { transition: { staggerChildren: 0.04, delayChildren: 0.05 } } }}
+                className="divide-y divide-slate-100 dark:divide-white/[0.07] border-t border-slate-100 dark:border-white/[0.07]"
+              >
+                <motion.div variants={rowIn}>
+                  <Row
+                    icon={<Icon color="bg-slate-500"><Server className="w-4 h-4" /></Icon>}
+                    label={t("Server")}
+                    value={<StatusValue tone={!hasServer ? 'idle' : waAccounts ? 'ok' : 'warn'} text={!hasServer ? t('Belum diatur') : waAccounts ? t('Tersambung') : t('Belum tersambung')} />}
+                    onClick={() => props.onSapaBanyakOpenChange(true)}
+                  />
+                </motion.div>
+                <motion.div variants={rowIn}>
+                  <Row
+                    icon={<Icon color="bg-green-500"><Smartphone className="w-4 h-4" /></Icon>}
+                    label={t("Akun WhatsApp")}
+                    value={
+                      <StatusValue
+                        tone={linkedWa.length ? 'ok' : 'idle'}
+                        text={linkedWa.length ? t('{name} siap', { name: linkedWa.map((a) => accountName(a.id)).join(' + ') }) : t('Belum tersambung')}
+                      />
+                    }
+                    onClick={() => props.onSapaBanyakOpenChange(true)}
+                  />
+                </motion.div>
+                {hasServer && props.onOpenBulkReplies && (
+                  <motion.div variants={rowIn}>
+                    <Row icon={<Icon color="bg-blue-500"><MessageCircle className="w-4 h-4" /></Icon>} label={t("Balasan")} onClick={props.onOpenBulkReplies} />
+                  </motion.div>
+                )}
+                <motion.div variants={rowIn}>
+                  <Row icon={<Icon color="bg-orange-500"><Gauge className="w-4 h-4" /></Icon>} label={t("Batas per hari")}>
+                    <select
+                      aria-label={t("Batas pesan per hari")}
+                      value={dailyLimit}
+                      onChange={(e) => {
+                        setDailyLimit(Number(e.target.value));
+                        setDailyLimitState(Number(e.target.value));
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-[15px] bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 focus:outline-none">
+                      {DAILY_LIMIT_OPTIONS.map((n) => <option key={n} value={n}>{t('{n} pesan', { n })}</option>)}
+                    </select>
+                  </Row>
+                </motion.div>
+                <motion.div variants={rowIn}>
+                  <Row icon={<Icon color="bg-purple-500"><Hourglass className="w-4 h-4" /></Icon>} label={t("Jeda per orang")}>
+                    <select
+                      aria-label={t("Jeda sebelum orang yang sama dikirimi pesan massal lagi")}
+                      value={gapDays}
+                      onChange={(e) => {
+                        setGapDays(Number(e.target.value));
+                        setGapDaysState(Number(e.target.value));
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-[15px] bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 focus:outline-none">
+                      {GAP_DAY_OPTIONS.map((n) => <option key={n} value={n}>{n ? t('{n} hari', { n }) : t('Tanpa jeda')}</option>)}
+                    </select>
+                  </Row>
+                </motion.div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </Group>
       </div>
       {!banyakOn && <p className="-mt-4 px-4 text-xs text-slate-500 dark:text-slate-400">{t("Kirim pesan personal ke banyak orang lewat server Kirimrasa Web Anda.")}</p>}

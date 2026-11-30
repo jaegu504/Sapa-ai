@@ -4,7 +4,7 @@ import { FileUp, Loader2, Server } from 'lucide-react';
 import type { Contact } from '../../types/crm';
 import { Sheet } from '../ui/Sheet';
 import { errorText, getServerContacts, getServerLink } from '../../services/sapaBanyakService';
-import { applyKirimrasaImport, parseKirimrasaCsv, planKirimrasaImport, type ImportPlan, type KirimrasaContact } from '../../services/kirimrasaImport';
+import { applyKirimrasaImport, parseKirimrasaFile, planKirimrasaImport, type ImportPlan, type KirimrasaContact } from '../../services/kirimrasaImport';
 
 export interface KirimrasaImportSheetProps {
   isOpen: boolean;
@@ -33,7 +33,7 @@ export const KirimrasaImportSheet: React.FC<KirimrasaImportSheetProps> = ({ isOp
   }, [isOpen]);
 
   const show = (name: string, list: KirimrasaContact[]) => {
-    if (!list.length) return setError(t('Tidak ada kontak yang terbaca. Pakai file ekspor kontak dari Kirimrasa (.csv).'));
+    if (!list.length) return setError(t('Tidak ada kontak yang terbaca. Pakai file cadangan Kirimrasa (kirimrasa-cadangan-….json).'));
     setSource(name);
     setRows(list);
     setPlan(planKirimrasaImport(list, contacts));
@@ -43,7 +43,7 @@ export const KirimrasaImportSheet: React.FC<KirimrasaImportSheetProps> = ({ isOp
   const fromFile = async (file?: File) => {
     if (!file) return;
     setError('');
-    show(file.name, parseKirimrasaCsv(await file.text()));
+    show(file.name, parseKirimrasaFile(await file.text()));
   };
 
   const fromServer = async () => {
@@ -87,15 +87,15 @@ export const KirimrasaImportSheet: React.FC<KirimrasaImportSheetProps> = ({ isOp
     <Sheet isOpen={isOpen} onClose={onClose} size="full" labelledBy="kr-import-title">
       <div className="px-4 pt-1 pb-8 space-y-4">
         <h2 id="kr-import-title" className="text-xl font-bold">{t("Impor dari Kirimrasa")}</h2>
-        <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" hidden data-testid="kr-file-input" onChange={(e) => { fromFile(e.target.files?.[0]); e.target.value = ''; }} />
+        <input ref={fileRef} type="file" accept=".json,application/json,.csv,text/csv,text/plain" hidden data-testid="kr-file-input" onChange={(e) => { fromFile(e.target.files?.[0]); e.target.value = ''; }} />
 
         {!plan ? (
           <div className="space-y-2">
             <button type="button" onClick={() => fileRef.current?.click()} className={`${card} press w-full flex items-center gap-3 p-3.5 text-left`}>
               <span className="w-10 h-10 rounded-full flex items-center justify-center bg-blue-500/10 text-blue-600 dark:text-cyan-400 shrink-0"><FileUp className="w-5 h-5" /></span>
               <span className="flex-1">
-                <span className="block text-[15px] font-semibold">{t("Pilih file CSV")}</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">{t("Dari Ekspor kontak di aplikasi atau website Kirimrasa")}</span>
+                <span className="block text-[15px] font-semibold">{t("Pilih file cadangan Kirimrasa")}</span>
+                <span className="block text-xs text-slate-500 dark:text-slate-400">{t("File .json dari Kirimrasa → Pengaturan → Cadangkan data (atau .csv dari website)")}</span>
               </span>
             </button>
             {getServerLink() && (

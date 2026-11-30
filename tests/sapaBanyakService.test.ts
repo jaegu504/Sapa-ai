@@ -9,11 +9,14 @@ describe('sapaBanyakService', () => {
   it('normalizes the server address', () => {
     expect(normalizeServerUrl(' kr.example.com/app/ ')).toBe('https://kr.example.com');
     expect(normalizeServerUrl('http://10.0.0.2:3000')).toBe('http://10.0.0.2:3000');
+    expect(normalizeServerUrl('https://kirimrasa-ab12.onrender.com/app/login')).toBe('https://kirimrasa-ab12.onrender.com');
+    expect(normalizeServerUrl('kirimrasa-ab12.onrender.com/health')).toBe('https://kirimrasa-ab12.onrender.com');
     expect(normalizeServerUrl('')).toBe('');
   });
 
   it('maps server answers to errors the user can act on', () => {
     expect(errorFor(401, 'BAD_TOKEN', '').kind).toBe('bad_password');
+    expect(errorFor(401, 'LOGIN_REQUIRED', '').kind).toBe('outdated');
     expect(errorFor(429, 'TOO_MANY_TRIES', '').kind).toBe('too_many');
     expect(errorFor(503, '', '<html>').kind).toBe('asleep');
     expect(errorFor(503, '', 'This service has been suspended').kind).toBe('suspended');

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { crmDb } from '../src/db/crmDatabase';
-import { applyKirimrasaImport, parseKirimrasaCsv, planKirimrasaImport, toSapaPhone } from '../src/services/kirimrasaImport';
+import { applyKirimrasaImport, parseKirimrasaCsv, parseKirimrasaFile, planKirimrasaImport, toSapaPhone } from '../src/services/kirimrasaImport';
 import { getLabels } from '../src/services/labelService';
 import type { Contact } from '../src/types/crm';
 
@@ -47,5 +47,28 @@ describe('Kirimrasa import', () => {
     expect(budi?.associations.filter((a) => a.toLowerCase() === 'alumni')).toHaveLength(1);
     expect(getLabels()).toEqual(expect.arrayContaining(['VIP', 'Kenalan lama']));
     expect(getLabels().filter((l) => l === 'Ihvan')).toHaveLength(1);
+  });
+
+  it('reads the Kirimrasa Android backup (JSON) and maps relationship codes', async () => {
+    const backup = JSON.stringify({
+      app: 'kirimrasa', format: 1, createdAt: 1, appVersion: '3.2.0',
+      contacts: [
+        { name: 'Budi Santoso', phone: '+62 812-3456-789', nickname: 'Mas Budi', nickname2: 'Bud', company: 'Toko Budi', custom1: '', tags: ['VIP'], lookupKey: 'x', relationship: 'NETWORK', context: 'suka kopi' },
+        { name: 'Ayşe', phone: '05321234567', tags: [], relationship: '', context: '' },
+      ],
+      tags: [{ name: 'VIP', color: '#25D366' }],
+      prefs: { baileys_config_prefs: { server_url: { type: 's', value: 'https://x' } } },
+    });
+    const rows = parseKirimrasaFile(backup);
+    expect(rows).toHaveLength(2);
+    expect(parseKirimrasaFile(JSON.stringify({ app: 'lain', contacts: [] }))).toEqual([]);
+    const res = await applyKirimrasaImport(rows);
+    expect(res.added).toBe(2);
+    const all = await crmDb.contacts.toArray();
+    const budi = all.find((c) => c.name === 'Budi Santoso');
+    expect(budi).toMatchObject({ phoneNumber: '+628123456789', nickname: 'Mas Budi', possibleFollowUpTopic: 'suka kopi' });
+    expect(budi?.associations).toEqual(['VIP', 'Relasi']);
+    expect(budi?.facts?.[0].text).toBe('Toko Budi');
+    expect(all.find((c) => c.name === 'Ayşe')?.phoneNumber).toBe('+905321234567');
   });
 });

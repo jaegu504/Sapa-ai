@@ -12,7 +12,7 @@ export interface WaAccount { id: WaAccountId; status: WaStatus; phone: string | 
 export interface ServerLink { url: string; password: string }
 
 export type SapaBanyakErrorKind =
-  | 'offline' | 'unreachable' | 'asleep' | 'suspended' | 'bad_password' | 'too_many' | 'not_web' | 'server';
+  | 'offline' | 'unreachable' | 'asleep' | 'suspended' | 'bad_password' | 'too_many' | 'not_web' | 'outdated' | 'server';
 
 export class SapaBanyakError extends Error {
   constructor(public kind: SapaBanyakErrorKind, public code = '') {
@@ -61,7 +61,8 @@ export function normalizeServerUrl(input: string): string {
   if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
   try {
     const u = new URL(s);
-    const path = u.pathname.replace(/\/+$/, '').replace(/\/app$/, '');
+    // A pasted page link (".../app/login", ".../health") still means the server itself.
+    const path = u.pathname.replace(/\/+$/, '').replace(/\/(app|health)(\/.*)?$/, '');
     return `${u.protocol}//${u.host}${path}`;
   } catch {
     return '';
@@ -73,6 +74,8 @@ const TIMEOUT_MS = 70_000;
 
 /** Turn an HTTP status + body into the error the user sees. Exported for the test. */
 export function errorFor(status: number, code: string, text: string): SapaBanyakError {
+  // Servers from before Sapa banyak ignore the Bearer header and ask for a browser login instead.
+  if (status === 401 && code === 'LOGIN_REQUIRED') return new SapaBanyakError('outdated', code);
   if (status === 401) return new SapaBanyakError('bad_password', code);
   if (status === 429) return new SapaBanyakError('too_many', code);
   if (/suspended/i.test(text)) return new SapaBanyakError('suspended', code);
@@ -132,6 +135,7 @@ export function errorText(err: unknown): string {
     case 'suspended': return t('Server sedang dihentikan oleh penyedia (Render). Buka dasbor Render untuk menyalakannya lagi.');
     case 'bad_password': return t('Kata sandi salah. Periksa APP_PASSWORD atau API_KEY server.');
     case 'too_many': return t('Terlalu banyak percobaan. Tunggu satu menit, lalu coba lagi.');
+    case 'outdated': return t('Server Kirimrasa Web masih versi lama. Buka dasbor Render → layanan kirimrasa → Manual Deploy → Deploy latest commit, tunggu selesai, lalu coba lagi.');
     case 'not_web': return t('Alamat ini bukan server Kirimrasa Web, atau APP_PASSWORD belum diatur di server.');
   }
   switch (e.code) {

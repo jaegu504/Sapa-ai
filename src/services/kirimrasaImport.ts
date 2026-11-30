@@ -7,7 +7,43 @@ import { normalizePhoneNumber } from '../utils/phone';
 import { addLabel, getLabels, saveLabels } from './labelService';
 import { getDefaultCycleDays } from './settingsService';
 
-export interface KirimrasaContact { name: string; phone: string; nickname: string; tags: string[]; relationship: string; context: string }
+export interface KirimrasaContact { name: string; phone: string; nickname: string; tags: string[]; relationship: string; context: string; company?: string }
+
+/**
+ * The Kirimrasa Android backup ("kirimrasa-cadangan-YYYY-MM-DD.json", Pengaturan → Cadangkan):
+ * { app: "kirimrasa", format: 1, contacts: [{ name, phone, nickname, nickname2, company, custom1, tags, lookupKey,
+ *   relationship, context }], tags: [{ name, color }], prefs }. Settings and the server key are not used by Sapa.
+ * Returns null when the text is not such a backup.
+ */
+export function parseKirimrasaBackup(text: string): { contacts: KirimrasaContact[]; tags: string[] } | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch {
+    return null;
+  }
+  const b = data as { app?: unknown; contacts?: unknown; tags?: unknown };
+  if (!b || b.app !== 'kirimrasa' || !Array.isArray(b.contacts)) return null;
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const contacts = b.contacts
+    .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
+    .map((c) => ({
+      name: str(c.name),
+      phone: str(c.phone),
+      nickname: str(c.nickname),
+      tags: Array.isArray(c.tags) ? c.tags.map(str).filter(Boolean) : [],
+      relationship: str(c.relationship),
+      context: str(c.context),
+      company: str(c.company),
+    }));
+  const tags = Array.isArray(b.tags) ? b.tags.map((t) => str((t as { name?: unknown })?.name)).filter(Boolean) : [];
+  return { contacts, tags };
+}
+
+/** A backup (.json) or Kirimrasa Web's contact export (.csv). */
+export function parseKirimrasaFile(text: string): KirimrasaContact[] {
+  return text.trimStart().replace(/^\uFEFF/, '').startsWith('{') ? parseKirimrasaBackup(text)?.contacts ?? [] : parseKirimrasaCsv(text);
+}
 
 const RELATIONSHIP_LABELS: Record<string, string> = { OLD_FRIEND: 'Kenalan lama', NETWORK: 'Relasi', PROSPECT: 'Calon pelanggan' };
 const RELATIONSHIP_ALIASES: Record<string, string> = {
@@ -161,6 +197,7 @@ export async function applyKirimrasaImport(rows: KirimrasaContact[]): Promise<{ 
       metContext: '',
       lastUpdateNotes: '',
       possibleFollowUpTopic: k.context,
+      ...(k.company ? { facts: [{ text: k.company, date: nowIso.slice(0, 10) }] } : {}),
       ...(k.nickname ? { nickname: k.nickname } : {}),
       source: 'manual',
       createdAt: nowIso,
