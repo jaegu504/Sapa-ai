@@ -3,6 +3,7 @@ import { t } from '../../i18n';
 import { AlertCircle, CalendarHeart, Check, Compass, Loader2, MessageSquare, Phone, Plus, Smartphone, Sparkles, Trash2, User, X } from 'lucide-react';
 import type { Contact, ImportantDate } from '../../types/crm';
 import { getDefaultCycleDays } from '../../services/settingsService';
+import { isSapaBanyakEnabled } from '../../services/sapaBanyakService';
 import { addLabel, getLabels, hasAssociation, saveLabels, toggleAssociation } from '../../services/labelService';
 import { getInitials } from '../../utils/display';
 import { Sheet } from '../ui/Sheet';
@@ -54,6 +55,9 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({ contact, isO
   const [possibleFollowUpTopic, setPossibleFollowUpTopic] = useState('');
   const [importantDates, setImportantDates] = useState<ImportantDate[]>([]);
   const [saveToPhone, setSaveToPhone] = useState(true);
+  const [nickname, setNickname] = useState('');
+  const [noBulk, setNoBulk] = useState(false);
+  const bulkOn = isSapaBanyakEnabled();
   const [errors, setErrors] = useState<{ name?: string; phoneNumber?: string }>({});
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -71,6 +75,8 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({ contact, isO
     setMetContext(contact?.metContext || '');
     setLastUpdateNotes(contact?.lastUpdateNotes || '');
     setPossibleFollowUpTopic(contact?.possibleFollowUpTopic || '');
+    setNickname(contact?.nickname || '');
+    setNoBulk(Boolean(contact?.noBulk));
     setImportantDates(contact?.importantDates ? contact.importantDates.map((d) => ({ ...d })) : []);
     setSaveToPhone(readSaveToPhone());
     setNewLabel(null);
@@ -100,6 +106,7 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({ contact, isO
         importantDates: importantDates
           .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.date))
           .map((d) => ({ label: d.label.trim() || t('Tanggal penting'), date: d.date })),
+        ...(bulkOn ? { nickname: nickname.trim() || undefined, noBulk: noBulk || undefined } : {}),
       };
       const toPhone = Boolean(canSaveToPhone && !isEditing && saveToPhone);
       if (canSaveToPhone && !isEditing) {
@@ -344,6 +351,35 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({ contact, isO
             </div>
             <p className="px-3 mt-1.5 text-xs text-slate-500 dark:text-slate-400">{t('Sapa mengingatkan setiap tahun di hari itu.')}</p>
           </div>
+
+          {bulkOn && (
+            <div>
+              <p className={sectionTitle}>{t("Sapa banyak")}</p>
+              <div className={group}>
+                <label className="block px-3.5 py-3">
+                  <span className="block text-[12.5px] font-semibold text-slate-600 dark:text-slate-300 mb-1">{t("Panggilan")}</span>
+                  <input
+                    aria-label={t("Panggilan")}
+                    value={nickname}
+                    onChange={(e) => setNickname(e.target.value)}
+                    placeholder={t("Misal: Mas Budi, Bu Dewi (untuk {panggilan})")}
+                    className={noteBox}
+                  />
+                </label>
+                <label className="flex items-center gap-3 px-3.5 py-3">
+                  <span className="flex-1 text-[15px]">{t("Jangan kirim pesan massal")}</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label={t("Jangan kirim pesan massal")}
+                    checked={noBulk}
+                    onChange={(e) => setNoBulk(e.target.checked)}
+                    className="w-5 h-5 accent-rose-500"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
 
           <div>
             <p className={sectionTitle}>{t("Catatan (boleh diisi nanti)")}</p>

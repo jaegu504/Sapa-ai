@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getUiLanguage, t } from '../../i18n';
-import { Check, Loader2, Sparkles } from 'lucide-react';
+import { Check, Loader2, Send, Sparkles } from 'lucide-react';
 import type { Contact } from '../../types/crm';
 import { Sheet, useSticky } from '../ui/Sheet';
 import { applyContactsFilter } from '../../utils/contactFilters';
@@ -17,14 +17,22 @@ export interface GroupSapaSheetProps {
   onClose: () => void;
   /** Called after WhatsApp opens for a contact: log the greeting. */
   onSent: (contact: Contact) => void;
+  /** Fixed list (e.g. Radar "Perlu disapa") instead of everyone with `label`; `label` is then only the title. */
+  presetContacts?: Contact[] | null;
+  /** Sapa banyak is on and linked: send everyone through the server instead (goes to Tinjau). */
+  onBulkSend?: (template: string, contacts: Contact[]) => void;
 }
 
 /** "Sapa semua": one message for every contact with a label, sent one by one in WhatsApp. */
-export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel, contacts: allContacts, onClose, onSent }) => {
+export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel, contacts: allContacts, onClose, onSent, presetContacts, onBulkSend }) => {
   const label = useSticky(liveLabel);
+  const preset = useSticky(presetContacts ?? null);
   const contacts = useMemo(
-    () => (label ? applyContactsFilter(allContacts, { kind: 'label', label }).sort((a, b) => a.name.localeCompare(b.name, 'id')) : []),
-    [allContacts, label]
+    () =>
+      label
+        ? (preset ?? applyContactsFilter(allContacts, { kind: 'label', label })).slice().sort((a, b) => a.name.localeCompare(b.name, 'id'))
+        : [],
+    [allContacts, label, preset]
   );
   const [occasion, setOccasion] = useState('');
   const [language, setLanguage] = useState<SapaLanguage>('id');
@@ -101,7 +109,23 @@ export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel
             </button>
           </div>
           <textarea aria-label={t('Pesan')} rows={5} value={text} onChange={(e) => setText(e.target.value)} className={field} />
-          <p className="px-1 text-xs text-slate-500 dark:text-slate-400">{t('{nama} diganti nama tiap orang.', { nama: NAME_PLACEHOLDER })}</p>
+          <p className="px-1 text-xs text-slate-500 dark:text-slate-400">
+            {onBulkSend
+              ? t('{nama} diganti nama tiap orang. Bisa juga {panggilan}, {kabar}, {topik}, {kenal}, dan {A|B} untuk variasi.')
+              : t('{nama} diganti nama tiap orang.', { nama: NAME_PLACEHOLDER })}
+          </p>
+          {onBulkSend && (
+            <button
+              type="button"
+              onClick={() => onBulkSend(text, contacts)}
+              disabled={!text.trim() || !contacts.length}
+              className="press w-full flex items-center justify-center gap-2 py-2.5 rounded-full text-[14px] font-semibold text-white bg-[#25D366] disabled:opacity-50"
+            >
+              <Send className="w-4 h-4" />
+              {t('Kirim lewat Sapa banyak ({n})', { n: contacts.length })}
+            </button>
+          )}
+          {onBulkSend && <p className="px-1 text-xs text-slate-500 dark:text-slate-400">{t('Atau satu per satu lewat WhatsApp di bawah, cara lama tanpa server.')}</p>}
         </div>
 
         <div className="rounded-[18px] bg-white dark:bg-white/[0.05] border border-slate-200/70 dark:border-white/10 overflow-hidden divide-y divide-slate-100 dark:divide-white/[0.07]">

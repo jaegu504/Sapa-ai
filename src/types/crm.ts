@@ -14,6 +14,9 @@ export interface Contact {
   possibleFollowUpTopic: string; // Bahan obrolan follow-up berikutnya
   facts?: ContactFact[]; // Fakta penting yang menetap (punya anak, punya toko, hobi...)
   importantDates?: ImportantDate[]; // Tanggal penting yang berulang tiap tahun (ulang tahun, pernikahan...)
+  nickname?: string; // Panggilan, for {panggilan} in Sapa banyak (e.g. "Mas Budi")
+  noBulk?: boolean; // Jangan kirim pesan massal: Sapa banyak always skips this person
+  lastBulkAt?: string; // ISO datetime of the last Sapa banyak message (for the gap between bulk messages)
   source?: 'phone' | 'manual'; // 'phone' = came from (or matches) the phone's contact list; only those can be removed by a re-sync
   userId?: string; // Owner user ID (optional for local-first)
   createdAt: string; // ISO datetime

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { t } from '../../i18n';
 import { motion } from 'motion/react';
-import { Bell, CalendarHeart, Check, ChevronRight, Clock, MessageCircle, ShieldCheck, UserPlus, X } from 'lucide-react';
+import { Bell, CalendarHeart, Check, ChevronRight, Clock, MessageCircle, Send, ShieldCheck, UserPlus, X } from 'lucide-react';
 import { Contact } from '../../types/crm';
 import { calculateContactStatus } from '../../utils/status';
 import { avatarTone, dateParts, dueDate, dueLabel, getInitials } from '../../utils/display';
@@ -24,6 +24,11 @@ export interface KinshipDashboardViewProps {
   backupDue?: boolean;
   onBackup?: () => void;
   onDismissBackup?: () => void;
+  /** Sapa banyak: card for the campaign on the server, and "Sapa semua" on Perlu disapa. */
+  bulkCard?: { title: string; sent: number; total: number; finished: boolean } | null;
+  onOpenBulk?: () => void;
+  onDismissBulk?: () => void;
+  onGroupSapaDue?: (contacts: Contact[]) => void;
   now?: Date;
 }
 
@@ -52,6 +57,10 @@ export const KinshipDashboardView: React.FC<KinshipDashboardViewProps> = ({
   backupDue,
   onBackup,
   onDismissBackup,
+  bulkCard,
+  onOpenBulk,
+  onDismissBulk,
+  onGroupSapaDue,
   now = new Date(),
 }) => {
   const [showAllDue, setShowAllDue] = useState(false);
@@ -104,6 +113,30 @@ export const KinshipDashboardView: React.FC<KinshipDashboardViewProps> = ({
       <section aria-label={t("Denyut Sapa")} data-tour="radar-pulse">
         <KinshipPulseArc score={healthScore} activeCount={activeCount} dueCount={dueCount} pausedCount={pausedCount} />
       </section>
+
+      {bulkCard && onOpenBulk && (
+        <section aria-label={t('Sapa banyak')} className="flex items-center gap-3 p-3.5 rounded-[22px] bg-emerald-500/10 border border-emerald-500/25">
+          <button type="button" onClick={onOpenBulk} className="flex-1 min-w-0 flex items-center gap-3 text-left">
+            <span className="w-10 h-10 rounded-full flex items-center justify-center bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 shrink-0">
+              <Send className="w-5 h-5" />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[14px] font-semibold truncate">
+                {bulkCard.finished ? t('Sapa banyak selesai') : t('Sapa banyak berjalan')}
+              </span>
+              <span className="block text-xs text-slate-600 dark:text-slate-300 truncate">
+                {t('{title} · {sent}/{total} terkirim', { title: bulkCard.title, sent: bulkCard.sent, total: bulkCard.total })}
+              </span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+          </button>
+          {onDismissBulk && (
+            <button type="button" aria-label={t('Sembunyikan')} onClick={onDismissBulk} className="press w-8 h-8 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400">
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </section>
+      )}
 
       {backupDue && onBackup && (
         <section aria-label={t('Cadangkan data')} className="flex items-center gap-3 p-3.5 rounded-[22px] bg-amber-500/10 border border-amber-500/25">
@@ -178,6 +211,15 @@ export const KinshipDashboardView: React.FC<KinshipDashboardViewProps> = ({
           <section aria-label={t("Perlu disapa")} className="space-y-2">
             <div className="flex items-baseline justify-between px-1">
               <h2 className="text-[17px] font-bold">{t("Perlu disapa")}</h2>
+              {onGroupSapaDue && dueContacts.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => onGroupSapaDue(dueContacts.map((d) => d.contact))}
+                  className="ml-auto mr-3 text-sm font-semibold text-emerald-600 dark:text-emerald-400"
+                >
+                  {t('Sapa semua ({n})', { n: dueContacts.length })}
+                </button>
+              )}
               {dueContacts.length > DUE_PREVIEW && (
                 <button
                   type="button"

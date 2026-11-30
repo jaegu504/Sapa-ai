@@ -141,3 +141,125 @@ export function errorText(err: unknown): string {
   }
   return t('Server bermasalah ({code}). Coba lagi nanti.', { code: e.code || '?' });
 }
+
+// ---------- campaign (phase 3) ----------
+
+export type CampaignState = 'idle' | 'running' | 'paused' | 'cooling' | 'done' | 'stopped';
+export interface CampaignItem {
+  id: string;
+  ref: string | null;
+  name: string;
+  phone: string;
+  status: 'pending' | 'sending' | 'sent' | 'failed' | 'skipped';
+  error: string | null;
+  sentAt?: number | null;
+  deliveredAt?: number;
+  readAt?: number;
+  reply?: { text: string; at: number };
+  optOut?: boolean;
+}
+export interface Campaign {
+  id: string;
+  title: string;
+  state: CampaignState;
+  total: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+  delivered?: number;
+  read?: number;
+  replied?: number;
+  optedOut?: number;
+  current?: string | null;
+  phase?: 'waiting' | 'typing' | 'sending' | 'cooldown' | null;
+  nextAt?: number | null;
+  purged?: boolean;
+  items: CampaignItem[];
+}
+export interface DirectRecipient { ref: string; phone: string; name: string; bubbles: string[] }
+
+export const isFinished = (c: Pick<Campaign, 'state'>) => c.state === 'done' || c.state === 'stopped';
+
+export const startCampaign = (link: ServerLink, account: WaAccountId, recipients: DirectRecipient[]) =>
+  call<{ id: string }>(link, '/campaign', { account, attachments: [], recipients });
+export const getCurrentCampaign = (link: ServerLink) => call<Campaign>(link, '/campaign');
+export const getCampaign = (link: ServerLink, id: string) => call<Campaign>(link, `/campaign/${encodeURIComponent(id)}`);
+export const campaignAction = (link: ServerLink, action: 'pause' | 'resume' | 'stop') => call<unknown>(link, `/campaign/${action}`, {});
+
+/** The campaign Sapa started last: kept so progress and logging survive closing the app. */
+export interface ActiveCampaign {
+  id: string;
+  title: string;
+  /** Contact ids already logged as greeted / marked "jangan kirim", so a poll never logs twice. */
+  logged: string[];
+  optedOut: string[];
+  dismissed?: boolean;
+}
+const ACTIVE_KEY = 'sapa_banyak_campaign';
+
+export function getActiveCampaign(): ActiveCampaign | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(ACTIVE_KEY) || 'null');
+    return v && typeof v.id === 'string' ? { logged: [], optedOut: [], ...v } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveCampaign(c: ActiveCampaign | null): void {
+  try {
+    if (c) localStorage.setItem(ACTIVE_KEY, JSON.stringify(c));
+    else localStorage.removeItem(ACTIVE_KEY);
+  } catch {
+    // Ignore localStorage failures
+  }
+}
+
+// ---------- respecting recipients ----------
+
+const LIMIT_KEY = 'sapa_banyak_daily_limit';
+const GAP_KEY = 'sapa_banyak_gap_days';
+const DAY_KEY = 'sapa_banyak_day';
+export const DAILY_LIMIT_OPTIONS = [20, 30, 50, 80, 100];
+export const GAP_DAY_OPTIONS = [0, 3, 7, 14, 30];
+
+function readNumber(key: string, allowed: number[], fallback: number): number {
+  try {
+    const n = Number(localStorage.getItem(key));
+    return allowed.includes(n) && localStorage.getItem(key) !== null ? n : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function writeNumber(key: string, n: number): void {
+  try {
+    localStorage.setItem(key, String(n));
+  } catch {
+    // Ignore localStorage failures
+  }
+}
+
+export const getDailyLimit = () => readNumber(LIMIT_KEY, DAILY_LIMIT_OPTIONS, 50);
+export const setDailyLimit = (n: number) => writeNumber(LIMIT_KEY, n);
+export const getGapDays = () => readNumber(GAP_KEY, GAP_DAY_OPTIONS, 7);
+export const setGapDays = (n: number) => writeNumber(GAP_KEY, n);
+
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Messages queued today from this phone (counted when a campaign starts). */
+export function getSentToday(): number {
+  try {
+    const v = JSON.parse(localStorage.getItem(DAY_KEY) || 'null');
+    return v?.date === localDay() && Number.isFinite(v.count) ? v.count : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function addSentToday(n: number): void {
+  try {
+    localStorage.setItem(DAY_KEY, JSON.stringify({ date: localDay(), count: getSentToday() + n }));
+  } catch {
+    // Ignore localStorage failures
+  }
+}

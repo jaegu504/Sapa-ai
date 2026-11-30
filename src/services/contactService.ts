@@ -190,3 +190,35 @@ export async function getContactById(id: string): Promise<Contact | undefined> {
 export async function getContactInteractions(contactId: string): Promise<InteractionLog[]> {
   return crmDb.interactions.where('contactId').equals(contactId).toArray();
 }
+
+/**
+ * Sapa banyak: log people the server greeted (moves their schedule like a normal WhatsApp greeting,
+ * keeps their kabar) and mark the ones who asked not to get bulk messages. Returns the updated contacts.
+ */
+export async function applyBulkResults(sent: { id: string; at: string }[], optedOut: string[], note: string): Promise<Contact[]> {
+  const nowIso = new Date().toISOString();
+  const changed = new Map<string, Contact>();
+  for (const { id, at } of sent) {
+    const contact = await crmDb.contacts.get(id);
+    if (!contact) continue;
+    const updated: Contact = { ...contact, lastContactedDate: at.slice(0, 10), nextSpecificFollowUp: null, lastBulkAt: at, updatedAt: nowIso };
+    await crmDb.contacts.put(updated);
+    await crmDb.interactions.add({
+      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `log_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+      contactId: id,
+      date: at,
+      notes: note,
+      type: 'whatsapp',
+      createdAt: nowIso,
+    });
+    changed.set(id, updated);
+  }
+  for (const id of optedOut) {
+    const contact = changed.get(id) ?? (await crmDb.contacts.get(id));
+    if (!contact || contact.noBulk) continue;
+    const updated = { ...contact, noBulk: true, updatedAt: nowIso };
+    await crmDb.contacts.put(updated);
+    changed.set(id, updated);
+  }
+  return [...changed.values()];
+}

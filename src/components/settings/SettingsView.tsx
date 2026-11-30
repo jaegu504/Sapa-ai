@@ -13,6 +13,8 @@ import {
   Palette,
   Repeat,
   Rocket,
+  Gauge,
+  Hourglass,
   Send,
   Server,
   Smartphone,
@@ -24,7 +26,10 @@ import type { ThemePreference } from '../../services/themeService';
 import type { UiLanguage } from '../../i18n';
 import { CURRENT_APP_VERSION } from '../../services/updateService';
 import { getDefaultCycleDays, setDefaultCycleDays } from '../../services/settingsService';
-import { getServerLink, getWaAccounts, isLinked, isSapaBanyakEnabled, setSapaBanyakEnabled, type WaAccount } from '../../services/sapaBanyakService';
+import {
+  DAILY_LIMIT_OPTIONS, GAP_DAY_OPTIONS, getDailyLimit, getGapDays, getServerLink, getWaAccounts, isLinked, isSapaBanyakEnabled,
+  setDailyLimit, setGapDays, setSapaBanyakEnabled, type WaAccount,
+} from '../../services/sapaBanyakService';
 import { SapaBanyakSheet, accountName } from './SapaBanyakSheet';
 
 export interface SettingsViewProps {
@@ -111,6 +116,8 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
   const [banyakOn, setBanyakOn] = useState(() => isSapaBanyakEnabled());
   const [hasServer, setHasServer] = useState(() => !!getServerLink());
   const [waAccounts, setWaAccounts] = useState<WaAccount[] | null>(null);
+  const [dailyLimit, setDailyLimitState] = useState(() => getDailyLimit());
+  const [gapDays, setGapDaysState] = useState(() => getGapDays());
 
   // One quiet status check so the rows can say "Tersambung" / "Pribadi siap" (also wakes a sleeping server).
   useEffect(() => {
@@ -175,6 +182,30 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
               value={linkedWa.length ? t('{name} siap', { name: linkedWa.map((a) => accountName(a.id)).join(' + ') }) : t('Belum tersambung')}
               onClick={() => props.onSapaBanyakOpenChange(true)}
             />
+            <Row icon={<Icon color="bg-orange-500"><Gauge className="w-4 h-4" /></Icon>} label={t("Batas per hari")}>
+              <select
+                aria-label={t("Batas pesan per hari")}
+                value={dailyLimit}
+                onChange={(e) => {
+                  setDailyLimit(Number(e.target.value));
+                  setDailyLimitState(Number(e.target.value));
+                }}
+                className="px-2.5 py-1 rounded-lg text-[15px] bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 focus:outline-none">
+                {DAILY_LIMIT_OPTIONS.map((n) => <option key={n} value={n}>{t('{n} pesan', { n })}</option>)}
+              </select>
+            </Row>
+            <Row icon={<Icon color="bg-purple-500"><Hourglass className="w-4 h-4" /></Icon>} label={t("Jeda per orang")}>
+              <select
+                aria-label={t("Jeda sebelum orang yang sama dikirimi pesan massal lagi")}
+                value={gapDays}
+                onChange={(e) => {
+                  setGapDays(Number(e.target.value));
+                  setGapDaysState(Number(e.target.value));
+                }}
+                className="px-2.5 py-1 rounded-lg text-[15px] bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 focus:outline-none">
+                {GAP_DAY_OPTIONS.map((n) => <option key={n} value={n}>{n ? t('{n} hari', { n }) : t('Tanpa jeda')}</option>)}
+              </select>
+            </Row>
           </>
         )}
       </Group>

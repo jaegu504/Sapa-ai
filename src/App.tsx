@@ -39,6 +39,9 @@ import { KinshipPhonebookSyncView } from './components/kinship/KinshipPhonebookS
 import { ContactsView } from './components/kinship/ContactsView';
 import { SapaActionSheet } from './components/kinship/SapaActionSheet';
 import { GroupSapaSheet } from './components/kinship/GroupSapaSheet';
+import { SapaBanyakFlowSheet, type BulkRequest } from './components/sapaBanyak/SapaBanyakFlowSheet';
+import { useSapaBanyakCampaign } from './hooks/useSapaBanyakCampaign';
+import { getServerLink, isFinished, isSapaBanyakEnabled } from './services/sapaBanyakService';
 import { LabelPickerSheet } from './components/kinship/LabelPickerSheet';
 import { ResyncDialog } from './components/kinship/ResyncDialog';
 import { SettingsView } from './components/settings/SettingsView';
@@ -89,6 +92,8 @@ export const App: React.FC = () => {
   const [labelContact, setLabelContact] = useState<Contact | null>(null);
   const [isLabelManagerOpen, setIsLabelManagerOpen] = useState<boolean>(false);
   const [isSapaBanyakOpen, setIsSapaBanyakOpen] = useState<boolean>(false);
+  const [bulkMode, setBulkMode] = useState<'review' | 'progress' | null>(null);
+  const [bulkRequest, setBulkRequest] = useState<BulkRequest | null>(null);
   const [isSyncOpen, setIsSyncOpen] = useState<boolean>(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
@@ -137,7 +142,7 @@ export const App: React.FC = () => {
         ? 'draft'
         : selectedContact
           ? 'dossier'
-          : isEditModalOpen || isSyncOpen || logEncounterContact || isUpdateModalOpen || sapaContact || labelContact || isLabelManagerOpen || isSapaBanyakOpen || resyncResult
+          : isEditModalOpen || isSyncOpen || logEncounterContact || isUpdateModalOpen || sapaContact || labelContact || isLabelManagerOpen || isSapaBanyakOpen || bulkMode || resyncResult
             ? 'other'
             : 'shell',
     ready: !loading,
@@ -189,6 +194,15 @@ export const App: React.FC = () => {
 
   const [backupDue, setBackupDue] = useState(false);
   const [groupLabel, setGroupLabel] = useState<string | null>(null);
+  const [groupPreset, setGroupPreset] = useState<Contact[] | null>(null);
+  const bulk = useSapaBanyakCampaign(
+    async (changed) => {
+      await refreshData();
+      for (const c of changed) await scheduleTargetedFollowUpAlarm(c).catch(() => {});
+    },
+    (c) => showToast(t('Sapa banyak selesai: {n} terkirim', { n: c.sent }), 'success')
+  );
+  const bulkLinked = isSapaBanyakEnabled() && Boolean(getServerLink());
   useEffect(() => {
     if (contacts.length > 0) {
       scheduleDailyMorningDigest(contacts).catch((err) => console.error('Failed to schedule daily morning digest:', err));
@@ -292,6 +306,7 @@ export const App: React.FC = () => {
     if (isEditModalOpen) return setIsEditModalOpen(false), setEditingContact(null), true;
     if (isLabelManagerOpen) return setIsLabelManagerOpen(false), true;
     if (isSapaBanyakOpen) return setIsSapaBanyakOpen(false), true;
+    if (bulkMode) return setBulkMode(null), true;
     if (isUpdateModalOpen) {
       // The new-key reinstall warning stays until a backup exists.
       if (!(appUpdate && needsReinstall(appUpdate) && !hasMadeBackup())) setIsUpdateModalOpen(false);
@@ -335,6 +350,8 @@ export const App: React.FC = () => {
           followUpCycleDays: contactData.followUpCycleDays || getDefaultCycleDays(),
           nextSpecificFollowUp: contactData.nextSpecificFollowUp || null,
           metContext: contactData.metContext || '',
+          ...(contactData.nickname ? { nickname: contactData.nickname } : {}),
+          ...(contactData.noBulk ? { noBulk: true } : {}),
           lastUpdateNotes: contactData.lastUpdateNotes || '',
           possibleFollowUpTopic: contactData.possibleFollowUpTopic || '',
           source: 'manual',
@@ -680,6 +697,26 @@ export const App: React.FC = () => {
                         snoozeBackupReminder();
                         setBackupDue(false);
                       }}
+                      bulkCard={
+                        bulk.active && !bulk.active.dismissed && isSapaBanyakEnabled()
+                          ? {
+                              title: bulk.active.title,
+                              sent: bulk.campaign?.sent ?? 0,
+                              total: bulk.campaign?.total ?? 0,
+                              finished: bulk.campaign ? isFinished(bulk.campaign) : false,
+                            }
+                          : null
+                      }
+                      onOpenBulk={() => setBulkMode('progress')}
+                      onDismissBulk={bulk.dismiss}
+                      onGroupSapaDue={
+                        bulkLinked
+                          ? (list) => {
+                              setGroupPreset(list);
+                              setGroupLabel(t('Perlu disapa'));
+                            }
+                          : undefined
+                      }
                     />
                   )}
 
@@ -790,7 +827,41 @@ export const App: React.FC = () => {
             }}
           />
 
-          <GroupSapaSheet label={groupLabel} contacts={contacts} onClose={() => setGroupLabel(null)} onSent={(c) => handleLogChat(c)} />
+          <GroupSapaSheet
+            label={groupLabel}
+            contacts={contacts}
+            presetContacts={groupPreset}
+            onClose={() => {
+              setGroupLabel(null);
+              setGroupPreset(null);
+            }}
+            onSent={(c) => handleLogChat(c)}
+            onBulkSend={
+              bulkLinked
+                ? (template, list) => {
+                    setBulkRequest({ title: groupLabel ?? '', template, contacts: list });
+                    setGroupLabel(null);
+                    setGroupPreset(null);
+                    setBulkMode('review');
+                  }
+                : undefined
+            }
+          />
+
+          <SapaBanyakFlowSheet
+            mode={bulkMode}
+            request={bulkRequest}
+            campaign={bulk.campaign}
+            campaignTitle={bulk.active?.title ?? ''}
+            campaignError={bulk.error}
+            onRefresh={bulk.refresh}
+            onStarted={(id, title) => {
+              bulk.track(id, title);
+              setBulkMode('progress');
+            }}
+            onShowProgress={() => setBulkMode('progress')}
+            onClose={() => setBulkMode(null)}
+          />
 
           <LabelPickerSheet contact={labelContact} onClose={() => setLabelContact(null)} onChange={handleUpdateContact} />
 
