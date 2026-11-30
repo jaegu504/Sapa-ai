@@ -5,19 +5,20 @@ import { generateBulkTexts, personNotes, type BulkAiOptions, type BulkAiResult }
 import type { Contact } from '../../types/crm';
 import { Sheet, useSticky } from '../ui/Sheet';
 import { formatShortDate, getInitials } from '../../utils/display';
+import { compressImage, uploadName } from '../../utils/attachments';
 import { openWhatsApp } from '../../utils/whatsapp';
 import { applyBulkResults } from '../../services/contactService';
 import { bulkSkipReason, renderBulkText, type BulkSkipReason } from '../../utils/bulkMessage';
 import { tapHaptic } from '../../services/haptics';
 import {
-  addSentToday, campaignAction, errorText, getCurrentCampaign, getDailyLimit, getGapDays, getSentToday, getServerLink, getWaAccounts,
+  addSentToday, campaignAction, uploadFile, type CampaignAttachment, errorText, getCurrentCampaign, getDailyLimit, getGapDays, getSentToday, getServerLink, getWaAccounts,
   isFinished, isLinked, SapaBanyakError, startCampaign, getReplies, getPreferredAccount, setPreferredAccount,
   type BulkAccount, type BulkReply, type Campaign, type CampaignItem, type WaAccount,
 } from '../../services/sapaBanyakService';
 import { SapaMascot, type MascotPhase } from './SapaMascot';
 
 /** `ai` set = write one text per person from their notes; `template` is the fallback. */
-export type BulkRequest = { title: string; template: string; contacts: Contact[]; ai?: BulkAiOptions };
+export type BulkRequest = { title: string; template: string; contacts: Contact[]; ai?: BulkAiOptions; files?: File[] };
 
 export interface SapaBanyakFlowSheetProps {
   /** 'review' with a request, 'progress' for the running campaign, null = closed. */
@@ -72,6 +73,7 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
   const [filter, setFilter] = useState<'all' | 'check' | 'skipped'>('all');
   const [editing, setEditing] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState<string | null>(null);
   const [error, setError] = useState<{ text: string; running?: boolean } | null>(null);
   const remaining = Math.max(0, getDailyLimit() - getSentToday());
   const [accounts, setAccounts] = useState<WaAccount[] | null>(null);
@@ -159,10 +161,20 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
     setError(null);
     try {
       if (!account) return setError({ text: t('Belum ada WhatsApp yang tersambung. Sambungkan dulu di Pengaturan → Sapa banyak.') });
+      // Uploaded once; every person gets the same files, their own text is the caption of the first.
+      const attachments: CampaignAttachment[] = [];
+      for (const [i, file] of (request.files ?? []).entries()) {
+        setUploading(t('Mengunggah lampiran {i}/{n}…', { i: i + 1, n: request.files!.length }));
+        const blob = await compressImage(file);
+        const meta = await uploadFile(link, blob, uploadName(file, blob));
+        attachments.push({ uploadId: meta.id, name: meta.name, mime: meta.mime, size: meta.size, bubbleIndex: 0 });
+      }
+      setUploading(null);
       const { id } = await startCampaign(
         link,
         account,
-        list.map((r) => ({ ref: r.contact.id, phone: r.contact.phoneNumber, name: r.contact.name, bubbles: [r.text.trim()] }))
+        list.map((r) => ({ ref: r.contact.id, phone: r.contact.phoneNumber, name: r.contact.name, bubbles: [r.text.trim()] })),
+        attachments
       );
       addSentToday(list.length);
       setPreferredAccount(account);
@@ -175,6 +187,7 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
       else setError({ text: errorText(err) });
     } finally {
       setSending(false);
+      setUploading(null);
     }
   };
 
@@ -293,7 +306,9 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
           </div>
         )}
         <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-          {t('Server memberi jeda acak antar orang · sisa hari ini {n}', { n: Math.max(0, remaining - ready.length) })}
+          {uploading ??
+            ((request.files?.length ? `${t('{n} lampiran', { n: request.files.length })} · ` : '') +
+              t('Server memberi jeda acak antar orang · sisa hari ini {n}', { n: Math.max(0, remaining - ready.length) }))}
         </p>
         {error && (
           <p className="text-center text-xs text-rose-500">

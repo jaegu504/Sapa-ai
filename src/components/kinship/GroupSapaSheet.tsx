@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getUiLanguage, t } from '../../i18n';
-import { Check, Loader2, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { Check, Loader2, Paperclip, Send, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { formatSize, MAX_UPLOAD_BYTES } from '../../utils/attachments';
 import type { Contact } from '../../types/crm';
 import { Sheet, useSticky } from '../ui/Sheet';
 import { applyContactsFilter } from '../../utils/contactFilters';
@@ -21,7 +22,7 @@ export interface GroupSapaSheetProps {
   /** Fixed list (e.g. Radar "Perlu disapa") instead of everyone with `label`; `label` is then only the title. */
   presetContacts?: Contact[] | null;
   /** Sapa banyak is on and linked: send everyone through the server instead (goes to Tinjau). */
-  onBulkSend?: (template: string, contacts: Contact[], ai?: BulkAiOptions) => void;
+  onBulkSend?: (template: string, contacts: Contact[], ai?: BulkAiOptions, files?: File[]) => void;
 }
 
 /** "Sapa semua": one message for every contact with a label, sent one by one in WhatsApp. */
@@ -44,10 +45,21 @@ export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel
   const [askConsent, setAskConsent] = useState(false);
   const withNotes = useMemo(() => (onBulkSend ? contacts.filter((c) => personNotes(c)).length : 0), [contacts, onBulkSend]);
 
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileError, setFileError] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
+  const go = (ai?: BulkAiOptions) => onBulkSend?.(text, contacts, ai, files);
   const sendWithAi = () => {
     if (!onBulkSend) return;
     if (!hasAiConsent()) return setAskConsent(true);
-    onBulkSend(text, contacts, { goal: occasion, style, language });
+    go({ goal: occasion, style, language });
+  };
+  const addFiles = (list: FileList | null) => {
+    const picked = [...(list ?? [])];
+    // Photos are shrunk before upload; a video must already fit the server's 16 MB limit.
+    const tooBig = picked.filter((f) => !f.type.startsWith('image/') && f.size > MAX_UPLOAD_BYTES);
+    setFileError(tooBig.length ? t('{name} terlalu besar (maks 16 MB).', { name: tooBig[0].name }) : '');
+    setFiles((prev) => [...prev, ...picked.filter((f) => !tooBig.includes(f))].slice(0, 5));
   };
 
   useEffect(() => {
@@ -58,6 +70,8 @@ export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel
     setText(groupGreetingFallback('', lang));
     setSent(new Set());
     setAskConsent(false);
+    setFiles([]);
+    setFileError('');
   }, [liveLabel]);
 
   const write = async () => {
@@ -126,6 +140,29 @@ export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel
               : t('{nama} diganti nama tiap orang.', { nama: NAME_PLACEHOLDER })}
           </p>
           {onBulkSend && (
+            <div className="space-y-1.5">
+              <input ref={fileInput} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} data-testid="bulk-file-input" />
+              <div className="flex flex-wrap gap-1.5">
+                {files.map((f, i) => (
+                  <span key={`${f.name}-${i}`} className="inline-flex items-center gap-1.5 max-w-full pl-3 pr-1 py-1 rounded-full text-[13px] bg-white dark:bg-white/[0.06] border border-slate-200/70 dark:border-white/10">
+                    <span className="truncate max-w-[160px]">{f.name}</span>
+                    <span className="text-slate-400">{formatSize(f.size)}</span>
+                    <button type="button" aria-label={t('Hapus lampiran {name}', { name: f.name })} onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))} className="press w-6 h-6 rounded-full flex items-center justify-center text-slate-400">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                ))}
+                {files.length < 5 && (
+                  <button type="button" onClick={() => fileInput.current?.click()} className="press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[13px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-white/[0.06] border border-dashed border-slate-300 dark:border-white/20">
+                    <Paperclip className="w-3.5 h-3.5" />{t('Lampirkan foto atau video')}
+                  </button>
+                )}
+              </div>
+              {files.length > 0 && <p className="px-1 text-xs text-slate-500 dark:text-slate-400">{t('Pesan menjadi keterangan lampiran pertama. Foto dikecilkan dulu di HP.')}</p>}
+              {fileError && <p className="px-1 text-xs text-rose-500">{fileError}</p>}
+            </div>
+          )}
+          {onBulkSend && (
             <div className="rounded-[18px] bg-white dark:bg-white/[0.05] border border-slate-200/70 dark:border-white/10 p-3 space-y-2.5">
               <div className="flex items-center gap-2 text-[13px]">
                 <span className="text-slate-500 dark:text-slate-400">{t('Gaya:')}</span>
@@ -154,7 +191,7 @@ export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel
                       onClick={() => {
                         giveAiConsent();
                         setAskConsent(false);
-                        onBulkSend(text, contacts, { goal: occasion, style, language });
+                        go({ goal: occasion, style, language });
                       }}
                       className="press flex-1 py-2 rounded-full text-[13px] font-semibold text-white bg-blue-600 dark:bg-blue-500"
                     >
@@ -179,7 +216,7 @@ export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel
           {onBulkSend && (
             <button
               type="button"
-              onClick={() => onBulkSend(text, contacts)}
+              onClick={() => go()}
               disabled={!text.trim() || !contacts.length}
               className="press w-full flex items-center justify-center gap-2 py-2.5 rounded-full text-[14px] font-semibold text-white bg-[#25D366] disabled:opacity-50"
             >

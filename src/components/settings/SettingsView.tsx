@@ -51,6 +51,7 @@ export interface SettingsViewProps {
   isSapaBanyakOpen: boolean;
   onSapaBanyakOpenChange: (open: boolean) => void;
   onOpenBulkReplies?: () => void;
+  onOpenKirimrasaImport?: () => void;
   onImportPhone: () => void;
   onExportBackup: () => void;
   onRestoreBackup: (jsonText: string) => void;
@@ -301,6 +302,9 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
       </Group>
 
       <Group title={t("Data & cadangan")}>
+        {banyakOn && props.onOpenKirimrasaImport && (
+          <Row icon={<Icon color="bg-emerald-600"><Upload className="w-4 h-4" /></Icon>} label={t("Impor dari Kirimrasa")} onClick={props.onOpenKirimrasaImport} />
+        )}
         <Row icon={<Icon color="bg-green-500"><Smartphone className="w-4 h-4" /></Icon>} label={t("Impor dari kontak HP")} onClick={props.onImportPhone} />
         <Row icon={<Icon color="bg-cyan-600"><Download className="w-4 h-4" /></Icon>} label={t("Simpan cadangan")} value={t('{n} kontak', { n: props.contactsCount })} onClick={props.onExportBackup} />
         <Row icon={<Icon color="bg-cyan-600"><Upload className="w-4 h-4" /></Icon>} label={t("Pulihkan cadangan")} onClick={() => fileRef.current?.click()} />

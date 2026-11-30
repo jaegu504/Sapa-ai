@@ -90,9 +90,9 @@ async function call<T>(link: ServerLink, path: string, body?: unknown): Promise<
       method: body === undefined ? 'GET' : 'POST',
       headers: {
         Authorization: `Bearer ${link.password}`,
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(body === undefined ? {} : { 'Content-Type': body instanceof Blob ? body.type || 'application/octet-stream' : 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
       signal: ctrl.signal,
     });
   } catch (err) {
@@ -138,6 +138,8 @@ export function errorText(err: unknown): string {
     case 'INVALID_PHONE': return t('Nomor tidak valid. Tulis dengan kode negara, misal 62812… atau 90532….');
     case 'ALREADY_CONNECTED': return t('Akun ini sudah tersambung.');
     case 'PAIR_FAILED': return t('Gagal meminta kode. Coba lagi sebentar lagi.');
+    case 'FILE_TOO_LARGE': return t('Lampiran terlalu besar. Maksimal 16 MB per file.');
+    case 'UPLOAD_MISSING': return t('Lampiran hilang dari server. Pilih lagi lalu kirim ulang.');
   }
   return t('Server bermasalah ({code}). Coba lagi nanti.', { code: e.code || '?' });
 }
@@ -180,8 +182,14 @@ export interface DirectRecipient { ref: string; phone: string; name: string; bub
 
 export const isFinished = (c: Pick<Campaign, 'state'>) => c.state === 'done' || c.state === 'stopped';
 
-export const startCampaign = (link: ServerLink, account: WaAccountId | 'dual', recipients: DirectRecipient[]) =>
-  call<{ id: string }>(link, '/campaign', { account, attachments: [], recipients });
+export interface UploadMeta { id: string; name: string; mime: string; size: number }
+export interface CampaignAttachment { uploadId: string; name: string; mime: string; size: number; bubbleIndex: number }
+/** Raw file upload (max 16 MB on the server); returns the id campaigns refer to. */
+export const uploadFile = (link: ServerLink, file: Blob, name: string) =>
+  call<UploadMeta>(link, `/uploads?name=${encodeURIComponent(name)}`, file);
+
+export const startCampaign = (link: ServerLink, account: WaAccountId | 'dual', recipients: DirectRecipient[], attachments: CampaignAttachment[] = []) =>
+  call<{ id: string }>(link, '/campaign', { account, attachments, recipients });
 export interface BulkReply { ref: string | null; phone: string; name: string; campaignId: string; text: string; at: number; optOut: boolean }
 /** Replies to every kept campaign (the server keeps them 7 days), newest first. */
 export const getReplies = (link: ServerLink, since = 0) => call<BulkReply[]>(link, `/replies?since=${since}`);
@@ -203,6 +211,10 @@ export function setPreferredAccount(a: BulkAccount): void {
     // Ignore localStorage failures
   }
 }
+
+/** The Kirimrasa Web contact list (for "Impor dari Kirimrasa"). */
+export const getServerContacts = (link: ServerLink) =>
+  call<{ name: string; phone: string; nickname?: string; tags?: string[]; relationship?: string; context?: string }[]>(link, '/contacts');
 
 export const getCurrentCampaign = (link: ServerLink) => call<Campaign>(link, '/campaign');
 export const getCampaign = (link: ServerLink, id: string) => call<Campaign>(link, `/campaign/${encodeURIComponent(id)}`);

@@ -46,6 +46,7 @@ import { LabelPickerSheet } from './components/kinship/LabelPickerSheet';
 import { ResyncDialog } from './components/kinship/ResyncDialog';
 import { SettingsView } from './components/settings/SettingsView';
 import { LabelManagerSheet } from './components/settings/LabelManagerSheet';
+import { KirimrasaImportSheet } from './components/settings/KirimrasaImportSheet';
 import { AiDraftModal } from './components/crm/AiDraftModal';
 import { EditContactModal } from './components/crm/EditContactModal';
 import { DeviceEmulatorFrame } from './components/ui/DeviceEmulatorFrame';
@@ -92,6 +93,7 @@ export const App: React.FC = () => {
   const [labelContact, setLabelContact] = useState<Contact | null>(null);
   const [isLabelManagerOpen, setIsLabelManagerOpen] = useState<boolean>(false);
   const [isSapaBanyakOpen, setIsSapaBanyakOpen] = useState<boolean>(false);
+  const [isKrImportOpen, setIsKrImportOpen] = useState<boolean>(false);
   const [bulkMode, setBulkMode] = useState<'review' | 'progress' | 'replies' | null>(null);
   const [bulkRequest, setBulkRequest] = useState<BulkRequest | null>(null);
   const [isSyncOpen, setIsSyncOpen] = useState<boolean>(false);
@@ -142,7 +144,7 @@ export const App: React.FC = () => {
         ? 'draft'
         : selectedContact
           ? 'dossier'
-          : isEditModalOpen || isSyncOpen || logEncounterContact || isUpdateModalOpen || sapaContact || labelContact || isLabelManagerOpen || isSapaBanyakOpen || bulkMode || resyncResult
+          : isEditModalOpen || isSyncOpen || logEncounterContact || isUpdateModalOpen || sapaContact || labelContact || isLabelManagerOpen || isSapaBanyakOpen || isKrImportOpen || bulkMode || resyncResult
             ? 'other'
             : 'shell',
     ready: !loading,
@@ -307,6 +309,7 @@ export const App: React.FC = () => {
     if (isLabelManagerOpen) return setIsLabelManagerOpen(false), true;
     if (isSapaBanyakOpen) return setIsSapaBanyakOpen(false), true;
     if (bulkMode) return setBulkMode(null), true;
+    if (isKrImportOpen) return setIsKrImportOpen(false), true;
     if (isUpdateModalOpen) {
       // The new-key reinstall warning stays until a backup exists.
       if (!(appUpdate && needsReinstall(appUpdate) && !hasMadeBackup())) setIsUpdateModalOpen(false);
@@ -770,6 +773,7 @@ export const App: React.FC = () => {
                       isSapaBanyakOpen={isSapaBanyakOpen}
                       onSapaBanyakOpenChange={setIsSapaBanyakOpen}
                       onOpenBulkReplies={() => setBulkMode('replies')}
+                      onOpenKirimrasaImport={() => setIsKrImportOpen(true)}
                       onImportPhone={() => setIsSyncOpen(true)}
                       onExportBackup={handleExportBackup}
                       onRestoreBackup={handleRestoreBackup}
@@ -847,14 +851,24 @@ export const App: React.FC = () => {
             onSent={(c) => handleLogChat(c)}
             onBulkSend={
               bulkLinked
-                ? (template, list, ai) => {
-                    setBulkRequest({ title: groupLabel ?? '', template, contacts: list, ai });
+                ? (template, list, ai, files) => {
+                    setBulkRequest({ title: groupLabel ?? '', template, contacts: list, ai, files });
                     setGroupLabel(null);
                     setGroupPreset(null);
                     setBulkMode('review');
                   }
                 : undefined
             }
+          />
+
+          <KirimrasaImportSheet
+            isOpen={isKrImportOpen}
+            onClose={() => setIsKrImportOpen(false)}
+            contacts={contacts}
+            onImported={async ({ added, updated }) => {
+              await refreshData();
+              showToast(t('{added} kontak baru, {updated} diperbarui', { added, updated }), 'success');
+            }}
           />
 
           <SapaBanyakFlowSheet
