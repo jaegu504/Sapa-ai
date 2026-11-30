@@ -707,4 +707,9 @@ export const TR: Record<string, string> = {
   "Buka WhatsApp": "WhatsApp'ı aç",
   "Ketuk \"Tautkan dengan nomor telepon\", lalu tempel atau ketik kode ini.": "\"Telefon numarasıyla bağla\"ya dokunun, sonra bu kodu yapıştırın veya yazın.",
   "Sudah menautkan WhatsApp di aplikasi Kirimrasa? Sapa memakainya otomatis kalau servernya sama dan sudah diperbarui (Deploy latest commit). Kalau tetap belum muncul, tautkan sekali di sini.": "WhatsApp'ı Kirimrasa uygulamasında bağladınız mı? Sunucu aynıysa ve güncellendiyse (Deploy latest commit) Sapa onu otomatik kullanır. Yine görünmüyorsa burada bir kez bağlayın.",
+  "Ubah": "Değiştir",
+  "Tes kesiapan": "Hazırlık testi",
+  "Putuskan {name}": "{name} bağlantısını kes",
+  "Siap mengirim. WhatsApp ini tersambung ke server.": "Göndermeye hazır. Bu WhatsApp sunucuya bağlı.",
+  "Belum siap. Buka WhatsApp di HP itu sebentar, lalu tes lagi. Kalau tetap gagal, sambungkan ulang.": "Henüz hazır değil. O telefonda WhatsApp'ı kısa süre açıp tekrar test edin. Yine olmazsa yeniden bağlayın.",
 };

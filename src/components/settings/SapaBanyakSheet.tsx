@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { t } from '../../i18n';
-import { AlertCircle, Check, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, Loader2, Server, Smartphone, X } from 'lucide-react';
+import { Activity, AlertCircle, Check, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, Loader2, Pencil, RefreshCw, Server, Smartphone, X } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { WhatsAppLauncher } from '../../utils/whatsapp';
 import { tapHaptic } from '../../services/haptics';
 import { Sheet } from '../ui/Sheet';
 import {
-  disconnectWa, errorText, getServerLink, getWaAccounts, isLinked, normalizeServerUrl, requestPairingCode,
+  cacheAccounts, checkWa, disconnectWa, errorText, getCachedAccounts, getRememberedPhone, rememberPhone, getServerLink, getWaAccounts, isLinked, normalizeServerUrl, requestPairingCode,
   saveServerLink, SapaBanyakError, testServer, type ServerLink, type WaAccount, type WaAccountId,
 } from '../../services/sapaBanyakService';
 
@@ -79,7 +79,11 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
   const showAccounts = (list: WaAccount[] | null) => {
     setAccounts(list);
     onAccounts(list);
+    if (list) cacheAccounts(list);
   };
+  const [editing, setEditing] = useState(false);
+  const [ready, setReady] = useState<Partial<Record<WaAccountId, 'busy' | 'ok' | 'no'>>>({});
+
 
   const loadAccounts = async (l: ServerLink) => {
     setTesting(true);
@@ -87,7 +91,7 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
       showAccounts(await getWaAccounts(l));
       setServerMsg({ ok: true, text: '' });
     } catch (err) {
-      showAccounts(null);
+      // Keep the last known accounts on screen; the server may only be asleep.
       setServerMsg({ ok: false, text: errorText(err) });
     } finally {
       setTesting(false);
@@ -104,7 +108,13 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
     setConfirmOff(null);
     setAccountError('');
     setServerMsg(null);
-    if (l) loadAccounts(l);
+    setEditing(false);
+    setReady({});
+    if (l) {
+      const cached = getCachedAccounts();
+      if (cached) setAccounts(cached);
+      loadAccounts(l);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
@@ -120,6 +130,7 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
       const me = await testServer(next);
       saveServerLink(next);
       setLink(next);
+      setEditing(false);
       setServerMsg({ ok: true, text: me.version ? `server v${me.version}` : '' });
       showAccounts(await getWaAccounts(next));
     } catch (err) {
@@ -136,7 +147,22 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
     setPassword('');
     setServerMsg(null);
     setPairing(null);
-    showAccounts(null);
+    setEditing(false);
+    setAccounts(null);
+    onAccounts(null);
+    cacheAccounts(null);
+  };
+
+  const testReady = async (id: WaAccountId) => {
+    if (!link) return;
+    setReady((r) => ({ ...r, [id]: 'busy' }));
+    try {
+      const { ready: ok } = await checkWa(link, id);
+      setReady((r) => ({ ...r, [id]: ok ? 'ok' : 'no' }));
+    } catch (err) {
+      setReady((r) => ({ ...r, [id]: 'no' }));
+      setAccountError(errorText(err));
+    }
   };
 
   const handleRequestCode = async () => {
@@ -145,6 +171,7 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
     setPairing({ ...pairing, busy: true, error: undefined, code: undefined, expired: false });
     try {
       const { code } = await requestPairingCode(link, pairing.id, pairing.phone.trim());
+      rememberPhone(pairing.id, pairing.phone.trim());
       setPairing({ ...pairing, busy: false, error: undefined, expired: false, code });
     } catch (err) {
       if (err instanceof SapaBanyakError && err.code === 'ALREADY_CONNECTED') {
@@ -264,6 +291,20 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
         </motion.div>
 
         <p className={sectionTitle}>{t("Server")}</p>
+        {link && !editing ? (
+          <div className={`${card} flex items-center gap-3 px-4 min-h-[52px]`}>
+            <span className="flex-1 min-w-0 text-[15px] truncate">{link.url.replace(/^https?:\/\//, '')}</span>
+            {state === 'error' && (
+              <button type="button" onClick={() => loadAccounts(link)} className={`${secondary} inline-flex items-center gap-1 text-blue-600 dark:text-cyan-400`}>
+                <RefreshCw className="w-3.5 h-3.5" />{t('Coba lagi')}
+              </button>
+            )}
+            <button type="button" onClick={() => setEditing(true)} className={`${secondary} inline-flex items-center gap-1`}>
+              <Pencil className="w-3.5 h-3.5" />{t('Ubah')}
+            </button>
+          </div>
+        ) : (
+          <motion.div initial={link ? { opacity: 0, y: -6 } : false} animate={{ opacity: 1, y: 0 }} transition={enter}>
         <div className={`${card} overflow-hidden divide-y divide-slate-100 dark:divide-white/[0.07]`}>
           <label className="flex items-center gap-3 px-4 min-h-[52px]">
             <span className="w-24 shrink-0 text-[15px]">{t("Alamat")}</span>
@@ -305,6 +346,8 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
           </motion.button>
           {link && <button type="button" onClick={handleForget} className={`${secondary} py-3`}>{t("Lupakan")}</button>}
         </div>
+          </motion.div>
+        )}
 
         <AnimatePresence initial={false}>
           {link && accounts && (
@@ -338,15 +381,34 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
                           <button type="button" onClick={() => handleDisconnect(a.id)} className="press px-3 py-1.5 rounded-full text-[13px] font-semibold text-white bg-rose-500">{t("Putuskan")}</button>
                         </>
                       ) : isLinked(a) ? (
-                        <button type="button" onClick={() => setConfirmOff(a.id)} className={`${secondary} text-rose-500 dark:text-rose-400`}>{t("Putuskan")}</button>
+                        <>
+                          <motion.button whileTap={{ scale: 0.95 }} type="button" onClick={() => testReady(a.id)} disabled={ready[a.id] === 'busy'} className="press inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[13px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10">
+                            {ready[a.id] === 'busy' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
+                            {t('Tes kesiapan')}
+                          </motion.button>
+                          <button type="button" onClick={() => setConfirmOff(a.id)} aria-label={t('Putuskan {name}', { name: accountName(a.id) })} className="press w-9 h-9 rounded-full flex items-center justify-center text-slate-400"><X className="w-4 h-4" /></button>
+                        </>
                       ) : pairing?.id !== a.id ? (
-                        <motion.button whileTap={{ scale: 0.95 }} type="button" onClick={() => setPairing({ id: a.id, phone: '' })} className="press px-3.5 py-1.5 rounded-full text-[13px] font-semibold text-white bg-blue-600 dark:bg-blue-500">{t("Sambungkan")}</motion.button>
+                        <motion.button whileTap={{ scale: 0.95 }} type="button" onClick={() => setPairing({ id: a.id, phone: getRememberedPhone(a.id) || (a.phone ? `+${a.phone}` : '') })} className="press px-3.5 py-1.5 rounded-full text-[13px] font-semibold text-white bg-blue-600 dark:bg-blue-500">{t("Sambungkan")}</motion.button>
                       ) : (
                         <button type="button" aria-label={t('Batal')} onClick={() => setPairing(null)} className="press w-9 h-9 rounded-full flex items-center justify-center text-slate-400"><X className="w-4 h-4" /></button>
                       )}
                     </div>
 
                     <AnimatePresence initial={false}>
+                      {(ready[a.id] === 'ok' || ready[a.id] === 'no') && confirmOff !== a.id && (
+                        <motion.p
+                          key={`ready-${ready[a.id]}`}
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0, transition: { duration: 0.12 } }}
+                          className={`overflow-hidden text-xs ${ready[a.id] === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}
+                        >
+                          <span className="block pt-1.5">
+                            {ready[a.id] === 'ok' ? t('Siap mengirim. WhatsApp ini tersambung ke server.') : t('Belum siap. Buka WhatsApp di HP itu sebentar, lalu tes lagi. Kalau tetap gagal, sambungkan ulang.')}
+                          </span>
+                        </motion.p>
+                      )}
                       {confirmOff === a.id && (
                         <motion.p initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0, transition: { duration: 0.12 } }} className="overflow-hidden text-xs text-slate-500 dark:text-slate-400">
                           <span className="block pt-1.5">{t("WhatsApp akan keluar dari server. Untuk memakainya lagi, sambungkan ulang dengan kode baru.")}</span>

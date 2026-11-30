@@ -123,6 +123,44 @@ export const requestPairingCode = (link: ServerLink, id: WaAccountId, phone: str
   call<{ code: string }>(link, `/accounts/${id}/pair`, { phone });
 export const disconnectWa = (link: ServerLink, id: WaAccountId) => call<{ ok: boolean }>(link, `/accounts/${id}/disconnect`, {});
 
+/** Wakes a linked account and says whether it can send now (Kirimrasa's "Tes kesiapan"). */
+export const checkWa = (link: ServerLink, id: WaAccountId) => call<{ ready: boolean }>(link, `/accounts/${id}/check`, {});
+
+const ACCOUNTS_CACHE_KEY = 'sapa_banyak_accounts';
+const PHONE_KEY = 'sapa_banyak_wa_phone_';
+/** Last known accounts, shown at once while the (maybe sleeping) server answers. */
+export function getCachedAccounts(): WaAccount[] | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(ACCOUNTS_CACHE_KEY) || 'null');
+    return Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+export function cacheAccounts(list: WaAccount[] | null): void {
+  try {
+    if (list) localStorage.setItem(ACCOUNTS_CACHE_KEY, JSON.stringify(list));
+    else localStorage.removeItem(ACCOUNTS_CACHE_KEY);
+  } catch {
+    // Ignore localStorage failures
+  }
+}
+/** The number last used to link this account, so "Sambungkan" does not ask for it again. */
+export function getRememberedPhone(id: WaAccountId): string {
+  try {
+    return localStorage.getItem(PHONE_KEY + id) || '';
+  } catch {
+    return '';
+  }
+}
+export function rememberPhone(id: WaAccountId, phone: string): void {
+  try {
+    localStorage.setItem(PHONE_KEY + id, phone);
+  } catch {
+    // Ignore localStorage failures
+  }
+}
+
 /** STANDBY = linked, socket idle until the next send. */
 export const isLinked = (a: WaAccount) => a.status === 'CONNECTED' || a.status === 'STANDBY';
 
