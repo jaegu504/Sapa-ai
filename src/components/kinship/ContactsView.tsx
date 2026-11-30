@@ -1,7 +1,7 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { t } from '../../i18n';
 import { motion, type PanInfo } from 'motion/react';
-import { MessageCircle, Plus, RefreshCw, Search, Tag, Users, X } from 'lucide-react';
+import { Check, ListChecks, MessageCircle, Plus, RefreshCw, Search, Send, Tag, Users, X } from 'lucide-react';
 import type { Contact } from '../../types/crm';
 import { calculateContactStatus } from '../../utils/status';
 import { applyContactsFilter, type ContactsFilter } from '../../utils/contactFilters';
@@ -24,6 +24,8 @@ export interface ContactsViewProps {
   isSyncing?: boolean;
   /** "Sapa semua": greet every contact in the selected label at once. */
   onGroupSapa?: (label: string) => void;
+  /** Sapa banyak: pick several people by hand, then greet them together. */
+  onBulkPick?: (contacts: Contact[]) => void;
   now?: Date;
 }
 
@@ -52,7 +54,10 @@ const ContactRow: React.FC<{
   onSelect: () => void;
   onSapa: () => void;
   onEditLabels: () => void;
-}> = ({ contact, index, now, onSelect, onSapa, onEditLabels }) => {
+  /** undefined = normal row; true/false = selection mode (tap toggles, no swipe). */
+  selected?: boolean;
+}> = ({ contact, index, now, onSelect, onSapa, onEditLabels, selected }) => {
+  const picking = selected !== undefined;
   const dragged = useRef(false);
   const status = calculateContactStatus(contact, now);
   const labels = [...contact.associations];
@@ -74,7 +79,8 @@ const ContactRow: React.FC<{
         role="button"
         tabIndex={0}
         data-testid={`kinship-card-${contact.id}`}
-        drag="x"
+        drag={picking ? false : 'x'}
+        aria-pressed={picking ? selected : undefined}
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={{ left: 0, right: 0.55 }}
         dragSnapToOrigin
@@ -95,6 +101,11 @@ const ContactRow: React.FC<{
         <span className={`shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${pillClass(status)}`}>
           {dueLabel(status, contact.lastContactedDate)}
         </span>
+        {picking ? (
+          <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border-2 ${selected ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600'}`}>
+            {selected && <Check className="w-3.5 h-3.5" />}
+          </span>
+        ) : (
         <button
           type="button"
           aria-label={t('Sapa {name}', { name: contact.name })}
@@ -106,6 +117,7 @@ const ContactRow: React.FC<{
         >
           <MessageCircle className="w-4 h-4" />
         </button>
+        )}
       </motion.div>
     </motion.div>
   );
@@ -124,8 +136,17 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   onResync,
   isSyncing,
   onGroupSapa,
+  onBulkPick,
   now,
 }) => {
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const togglePick = (id: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const labels = useMemo(() => getLabels(), [contacts]);
 
   const groups = useMemo(() => {
@@ -171,6 +192,17 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       <header className="flex items-center justify-between mb-3">
         <h1 className="text-[32px] leading-tight font-extrabold tracking-tight">{t("Kontak")}</h1>
         <div className="flex items-center gap-2" data-tour="add-actions">
+          {onBulkPick && (
+            <button
+              type="button"
+              onClick={() => setPicked(picked ? null : new Set())}
+              aria-pressed={picked !== null}
+              className={`press h-10 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[14px] font-semibold border ${picked ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white' : 'bg-white/80 dark:bg-white/10 border-white/80 dark:border-white/15 text-slate-700 dark:text-slate-200'}`}
+            >
+              {picked ? <X className="w-4 h-4" /> : <ListChecks className="w-4 h-4" />}
+              {picked ? t('Batal') : t('Pilih')}
+            </button>
+          )}
           <button
             type="button"
             onClick={onResync}
@@ -253,7 +285,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                       contact={contact}
                       index={rowIndex++}
                       now={now}
-                      onSelect={() => onSelectContact(contact)}
+                      onSelect={() => (picked ? togglePick(contact.id) : onSelectContact(contact))}
+                      selected={picked ? picked.has(contact.id) : undefined}
                       onSapa={() => onSapa(contact)}
                       onEditLabels={() => onEditLabels(contact)}
                     />
@@ -261,10 +294,42 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 </div>
               </section>
             ))}
-            <p className="text-center text-xs text-slate-400 dark:text-slate-500 pt-1">{t("Geser kontak ke kanan untuk memberi label")}</p>
+            <p className="text-center text-xs text-slate-400 dark:text-slate-500 pt-1">
+              {picked ? t('Ketuk orang yang ingin disapa bersama') : t("Geser kontak ke kanan untuk memberi label")}
+            </p>
           </div>
         )}
       </div>
+
+      {picked && onBulkPick && (
+        <div className="fixed inset-x-0 bottom-[92px] z-30 px-4 pointer-events-none">
+          <div className="pointer-events-auto max-w-2xl mx-auto flex items-center gap-2 p-2 rounded-full bg-white/95 dark:bg-[#1C1C1E]/95 border border-slate-200/70 dark:border-white/10 shadow-[0_12px_30px_-12px_rgba(15,23,42,0.45)]">
+            <button
+              type="button"
+              onClick={() => {
+                const shown = groups.entries.flatMap(([, list]) => list.map((c) => c.id));
+                setPicked(shown.every((id) => picked.has(id)) ? new Set() : new Set(shown));
+              }}
+              className="press px-3.5 py-2 rounded-full text-[13px] font-semibold text-slate-600 dark:text-slate-300"
+            >
+              {t('Pilih semua ({n})', { n: groups.total })}
+            </button>
+            <button
+              type="button"
+              disabled={picked.size === 0}
+              onClick={() => {
+                const list = contacts.filter((c) => picked.has(c.id));
+                setPicked(null);
+                onBulkPick(list);
+              }}
+              className="press flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full text-[14px] font-semibold text-white bg-[#25D366] disabled:opacity-50"
+            >
+              <Send className="w-4 h-4" />
+              {t('Sapa {n} orang', { n: picked.size })}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

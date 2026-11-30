@@ -46,8 +46,8 @@ describe('tutorialService', () => {
     expect(nextStepId('whatsapp')).toBeNull();
   });
 
-  it('TOUR_STEPS has 17 steps and field-topic body mentions Draf AI', () => {
-    expect(TOUR_STEPS).toHaveLength(17);
+  it('TOUR_STEPS has 18 steps and field-topic body mentions Draf AI', () => {
+    expect(TOUR_STEPS).toHaveLength(18);
     const topic = TOUR_STEPS.find((s) => s.id === 'field-topic');
     expect(topic?.body).toContain('Draf AI');
     expect(TOUR_STEPS.find((s) => s.id === 'pick-contact')?.hideNext).toBe(true);

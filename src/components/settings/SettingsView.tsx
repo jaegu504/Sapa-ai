@@ -13,6 +13,7 @@ import {
   Palette,
   Repeat,
   Rocket,
+  MessageCircle,
   Gauge,
   Hourglass,
   Send,
@@ -49,6 +50,7 @@ export interface SettingsViewProps {
   /** Sapa banyak sheet; the open state lives in App so the Android back button can close it. */
   isSapaBanyakOpen: boolean;
   onSapaBanyakOpenChange: (open: boolean) => void;
+  onOpenBulkReplies?: () => void;
   onImportPhone: () => void;
   onExportBackup: () => void;
   onRestoreBackup: (jsonText: string) => void;
@@ -151,6 +153,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
     <div className="w-full max-w-2xl mx-auto px-4 pt-3 pb-32 space-y-6 text-slate-900 dark:text-white">
       <h1 className="text-[32px] leading-tight font-extrabold tracking-tight">{t("Pengaturan")}</h1>
 
+      <div data-tour="settings-sapa-banyak">
       <Group title={t("Sapa banyak · Beta")}>
         {/* label: the whole row toggles, not just the 20px box */}
         <label className="block cursor-pointer">
@@ -182,6 +185,9 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
               value={linkedWa.length ? t('{name} siap', { name: linkedWa.map((a) => accountName(a.id)).join(' + ') }) : t('Belum tersambung')}
               onClick={() => props.onSapaBanyakOpenChange(true)}
             />
+            {hasServer && props.onOpenBulkReplies && (
+              <Row icon={<Icon color="bg-blue-500"><MessageCircle className="w-4 h-4" /></Icon>} label={t("Balasan")} onClick={props.onOpenBulkReplies} />
+            )}
             <Row icon={<Icon color="bg-orange-500"><Gauge className="w-4 h-4" /></Icon>} label={t("Batas per hari")}>
               <select
                 aria-label={t("Batas pesan per hari")}
@@ -209,6 +215,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
           </>
         )}
       </Group>
+      </div>
       {!banyakOn && <p className="-mt-4 px-4 text-xs text-slate-500 dark:text-slate-400">{t("Kirim pesan personal ke banyak orang lewat server Kirimrasa Web Anda.")}</p>}
       {createPortal(
         <SapaBanyakSheet

@@ -180,8 +180,30 @@ export interface DirectRecipient { ref: string; phone: string; name: string; bub
 
 export const isFinished = (c: Pick<Campaign, 'state'>) => c.state === 'done' || c.state === 'stopped';
 
-export const startCampaign = (link: ServerLink, account: WaAccountId, recipients: DirectRecipient[]) =>
+export const startCampaign = (link: ServerLink, account: WaAccountId | 'dual', recipients: DirectRecipient[]) =>
   call<{ id: string }>(link, '/campaign', { account, attachments: [], recipients });
+export interface BulkReply { ref: string | null; phone: string; name: string; campaignId: string; text: string; at: number; optOut: boolean }
+/** Replies to every kept campaign (the server keeps them 7 days), newest first. */
+export const getReplies = (link: ServerLink, since = 0) => call<BulkReply[]>(link, `/replies?since=${since}`);
+
+export type BulkAccount = WaAccountId | 'dual';
+const ACCOUNT_KEY = 'sapa_banyak_account';
+export function getPreferredAccount(): BulkAccount | null {
+  try {
+    const v = localStorage.getItem(ACCOUNT_KEY);
+    return v === 'personal' || v === 'business' || v === 'dual' ? v : null;
+  } catch {
+    return null;
+  }
+}
+export function setPreferredAccount(a: BulkAccount): void {
+  try {
+    localStorage.setItem(ACCOUNT_KEY, a);
+  } catch {
+    // Ignore localStorage failures
+  }
+}
+
 export const getCurrentCampaign = (link: ServerLink) => call<Campaign>(link, '/campaign');
 export const getCampaign = (link: ServerLink, id: string) => call<Campaign>(link, `/campaign/${encodeURIComponent(id)}`);
 export const campaignAction = (link: ServerLink, action: 'pause' | 'resume' | 'stop') => call<unknown>(link, `/campaign/${action}`, {});

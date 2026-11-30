@@ -92,7 +92,7 @@ export const App: React.FC = () => {
   const [labelContact, setLabelContact] = useState<Contact | null>(null);
   const [isLabelManagerOpen, setIsLabelManagerOpen] = useState<boolean>(false);
   const [isSapaBanyakOpen, setIsSapaBanyakOpen] = useState<boolean>(false);
-  const [bulkMode, setBulkMode] = useState<'review' | 'progress' | null>(null);
+  const [bulkMode, setBulkMode] = useState<'review' | 'progress' | 'replies' | null>(null);
   const [bulkRequest, setBulkRequest] = useState<BulkRequest | null>(null);
   const [isSyncOpen, setIsSyncOpen] = useState<boolean>(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
@@ -737,6 +737,14 @@ export const App: React.FC = () => {
                       onResync={handleResync}
                       isSyncing={isResyncing}
                       onGroupSapa={setGroupLabel}
+                      onBulkPick={
+                        bulkLinked
+                          ? (list) => {
+                              setGroupPreset(list);
+                              setGroupLabel(t('{n} orang pilihan', { n: list.length }));
+                            }
+                          : undefined
+                      }
                     />
                   )}
 
@@ -761,6 +769,7 @@ export const App: React.FC = () => {
                       onOpenLabels={() => setIsLabelManagerOpen(true)}
                       isSapaBanyakOpen={isSapaBanyakOpen}
                       onSapaBanyakOpenChange={setIsSapaBanyakOpen}
+                      onOpenBulkReplies={() => setBulkMode('replies')}
                       onImportPhone={() => setIsSyncOpen(true)}
                       onExportBackup={handleExportBackup}
                       onRestoreBackup={handleRestoreBackup}
@@ -860,7 +869,14 @@ export const App: React.FC = () => {
               setBulkMode('progress');
             }}
             onShowProgress={() => setBulkMode('progress')}
+            onShowReplies={() => setBulkMode('replies')}
             onClose={() => setBulkMode(null)}
+            contacts={contacts}
+            onOpenContact={(c) => {
+              setBulkMode(null);
+              setSelectedContact(c);
+            }}
+            onContactsChanged={() => refreshData()}
           />
 
           <LabelPickerSheet contact={labelContact} onClose={() => setLabelContact(null)} onChange={handleUpdateContact} />

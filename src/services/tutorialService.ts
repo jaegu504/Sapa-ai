@@ -15,6 +15,7 @@ export type TourStepId =
   | 'important-dates'
   | 'voice-note'
   | 'jadwal-tab'
+  | 'sapa-banyak'
   | 'draft-ai'
   | 'draft-pick'
   | 'whatsapp';
@@ -24,7 +25,7 @@ export interface TourStep {
   /** Value of the `data-tour` attribute on the real element to highlight. */
   target: string;
   context: TourContext;
-  tab?: 'radar' | 'contacts' | 'notifications';
+  tab?: 'radar' | 'contacts' | 'notifications' | 'settings';
   advance: 'next' | 'click';
   hideNext?: boolean;
   title: string;
@@ -164,6 +165,15 @@ export const TOUR_STEPS: TourStep[] = [
     advance: 'next',
     title: 'Jadwal',
     body: 'Tab Jadwal menunjukkan siapa yang perlu disapa hari ini, minggu ini, dan nanti. Setiap pagi Sapa mengirim pengingat ke HP Anda.',
+  },
+  {
+    id: 'sapa-banyak',
+    target: 'settings-sapa-banyak',
+    context: 'shell',
+    tab: 'settings',
+    advance: 'next',
+    title: 'Sapa Banyak (Pilihan)',
+    body: 'Punya server Kirimrasa Web? Nyalakan Sapa banyak di sini. Pesan untuk banyak orang lalu dikirim server satu per satu dengan jeda acak, tiap orang dengan nama dan catatannya sendiri, dan semuanya Anda tinjau dulu. Tanpa server, cukup biarkan mati.',
   },
   {
     id: 'draft-ai',

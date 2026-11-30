@@ -59,6 +59,8 @@ describe('useTutorial', () => {
     expect(opts.closeContact).toHaveBeenCalled();
     rerender({ context: 'shell', selectedContactId: null });
     act(() => result.current.next());
+    expect(result.current.currentStep?.id).toBe('sapa-banyak');
+    act(() => result.current.next());
     expect(result.current.currentStep?.id).toBe('draft-ai');
     expect(opts.openContact).toHaveBeenCalledWith('c1');
   });

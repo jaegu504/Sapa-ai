@@ -1,14 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { t } from '../../i18n';
-import { Loader2, Pause, Play, Send, Square } from 'lucide-react';
+import { Loader2, MessageCircle, Pause, Play, Send, Square } from 'lucide-react';
 import type { Contact } from '../../types/crm';
 import { Sheet, useSticky } from '../ui/Sheet';
-import { getInitials } from '../../utils/display';
+import { formatShortDate, getInitials } from '../../utils/display';
+import { openWhatsApp } from '../../utils/whatsapp';
+import { applyBulkResults } from '../../services/contactService';
 import { bulkSkipReason, renderBulkText, type BulkSkipReason } from '../../utils/bulkMessage';
 import { tapHaptic } from '../../services/haptics';
 import {
   addSentToday, campaignAction, errorText, getCurrentCampaign, getDailyLimit, getGapDays, getSentToday, getServerLink, getWaAccounts,
-  isFinished, isLinked, SapaBanyakError, startCampaign, type Campaign, type CampaignItem,
+  isFinished, isLinked, SapaBanyakError, startCampaign, getReplies, getPreferredAccount, setPreferredAccount,
+  type BulkAccount, type BulkReply, type Campaign, type CampaignItem, type WaAccount,
 } from '../../services/sapaBanyakService';
 import { SapaMascot, type MascotPhase } from './SapaMascot';
 
@@ -16,7 +19,12 @@ export type BulkRequest = { title: string; template: string; contacts: Contact[]
 
 export interface SapaBanyakFlowSheetProps {
   /** 'review' with a request, 'progress' for the running campaign, null = closed. */
-  mode: 'review' | 'progress' | null;
+  mode: 'review' | 'progress' | 'replies' | null;
+  /** Every contact, to open a profile from a reply. */
+  contacts: Contact[];
+  onOpenContact: (contact: Contact) => void;
+  onContactsChanged: (contacts: Contact[]) => void;
+  onShowReplies: () => void;
   request: BulkRequest | null;
   campaign: Campaign | null;
   campaignTitle: string;
@@ -45,9 +53,10 @@ const skipText = (s: Skip) =>
 export const SapaBanyakFlowSheet: React.FC<SapaBanyakFlowSheetProps> = (props) => {
   const mode = useSticky(props.mode);
   return (
-    <Sheet isOpen={Boolean(props.mode)} onClose={props.onClose} size="full" ariaLabel={mode === 'progress' ? t('Progres kirim') : t('Tinjau')}>
+    <Sheet isOpen={Boolean(props.mode)} onClose={props.onClose} size="full" ariaLabel={mode === 'progress' ? t('Progres kirim') : mode === 'replies' ? t('Balasan') : t('Tinjau')}>
       {mode === 'review' && props.request && <Review {...props} request={props.request} />}
       {mode === 'progress' && <Progress {...props} />}
+      {mode === 'replies' && <Replies {...props} />}
     </Sheet>
   );
 };
@@ -61,6 +70,24 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<{ text: string; running?: boolean } | null>(null);
   const remaining = Math.max(0, getDailyLimit() - getSentToday());
+  const [accounts, setAccounts] = useState<WaAccount[] | null>(null);
+  const [account, setAccount] = useState<BulkAccount | null>(null);
+  const linked = (id: BulkAccount) =>
+    id === 'dual' ? (accounts ?? []).filter(isLinked).length === 2 : (accounts ?? []).some((a) => a.id === id && isLinked(a));
+
+  useEffect(() => {
+    const link = getServerLink();
+    if (!link) return;
+    getWaAccounts(link)
+      .then((list) => {
+        setAccounts(list);
+        const ok = (id: BulkAccount) =>
+          id === 'dual' ? list.filter(isLinked).length === 2 : list.some((a) => a.id === id && isLinked(a));
+        const pref = getPreferredAccount();
+        setAccount(pref && ok(pref) ? pref : ok('personal') ? 'personal' : ok('business') ? 'business' : null);
+      })
+      .catch((err) => setError({ text: errorText(err) }));
+  }, [request]);
 
   useEffect(() => {
     const gap = getGapDays();
@@ -102,15 +129,14 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
     setSending(true);
     setError(null);
     try {
-      const accounts = await getWaAccounts(link);
-      const account = accounts.find((a) => a.id === 'personal' && isLinked(a)) ?? accounts.find(isLinked);
       if (!account) return setError({ text: t('Belum ada WhatsApp yang tersambung. Sambungkan dulu di Pengaturan → Sapa banyak.') });
       const { id } = await startCampaign(
         link,
-        account.id,
+        account,
         list.map((r) => ({ ref: r.contact.id, phone: r.contact.phoneNumber, name: r.contact.name, bubbles: [r.text.trim()] }))
       );
       addSentToday(list.length);
+      setPreferredAccount(account);
       onStarted(id, request.title);
     } catch (err) {
       const e = err instanceof SapaBanyakError ? err : null;
@@ -191,6 +217,23 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
       </div>
 
       <div className="sticky bottom-0 px-4 pt-3 pb-6 bg-gradient-to-t from-[#F2F2F7] via-[#F2F2F7] dark:from-black dark:via-black to-transparent space-y-2">
+        {accounts && (
+          <div role="radiogroup" aria-label={t('Kirim dari akun')} className="flex p-0.5 rounded-full bg-slate-200/70 dark:bg-white/10 text-[13px] font-semibold">
+            {(['personal', 'business', 'dual'] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={account === id}
+                disabled={!linked(id)}
+                onClick={() => setAccount(id)}
+                className={`flex-1 py-1.5 rounded-full disabled:opacity-40 ${account === id ? 'bg-white dark:bg-white/20 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
+              >
+                {id === 'personal' ? t('Pribadi') : id === 'business' ? t('Bisnis') : t('Bergantian')}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="text-center text-xs text-slate-500 dark:text-slate-400">
           {t('Server memberi jeda acak antar orang · sisa hari ini {n}', { n: Math.max(0, remaining - ready.length) })}
         </p>
@@ -203,7 +246,7 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
         <button
           type="button"
           onClick={send}
-          disabled={sending || !ready.length}
+          disabled={sending || !ready.length || !account}
           className="press w-full inline-flex items-center justify-center gap-2 py-3 rounded-full text-[15px] font-semibold text-white bg-[#25D366] disabled:opacity-50"
         >
           {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
@@ -239,7 +282,7 @@ const itemStatus = (i: CampaignItem, current?: string | null): { text: string; t
   return { text: t('Menunggu'), tone: 'text-slate-400' };
 };
 
-const Progress: React.FC<SapaBanyakFlowSheetProps> = ({ campaign: c, campaignTitle, campaignError, onRefresh, onClose }) => {
+const Progress: React.FC<SapaBanyakFlowSheetProps> = ({ campaign: c, campaignTitle, campaignError, onRefresh, onClose, onShowReplies }) => {
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
@@ -385,8 +428,107 @@ const Progress: React.FC<SapaBanyakFlowSheetProps> = ({ campaign: c, campaignTit
         </div>
       )}
 
+      {(c.replied ?? 0) > 0 && (
+        <button type="button" onClick={onShowReplies} className="press w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full text-sm font-semibold text-blue-600 dark:text-cyan-400 bg-white dark:bg-white/10 border border-slate-200/70 dark:border-white/10">
+          <MessageCircle className="w-4 h-4" />{t('Lihat semua balasan')}
+        </button>
+      )}
+
       {isFinished(c) && (
         <button type="button" onClick={onClose} className="press w-full py-3 rounded-full text-[15px] font-semibold text-white bg-blue-600 dark:bg-blue-500">{t("Tutup")}</button>
+      )}
+    </div>
+  );
+};
+
+// ---------- replies ----------
+
+const replyTime = (at: number) => {
+  const d = new Date(at);
+  const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `${formatShortDate(ymd)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+/** Every reply to Sapa banyak messages the server still keeps (7 days), newest first. */
+const Replies: React.FC<SapaBanyakFlowSheetProps> = ({ contacts, onOpenContact, onContactsChanged }) => {
+  const [replies, setReplies] = useState<BulkReply[] | null>(null);
+  const [error, setError] = useState('');
+
+  const load = async () => {
+    const link = getServerLink();
+    if (!link) return;
+    setError('');
+    try {
+      const list = await getReplies(link);
+      setReplies(list);
+      // A "stop" can come after the campaign Sapa follows was replaced: honour it here too.
+      const ids = new Set(contacts.map((c) => c.id));
+      const stop = list.filter((r) => r.optOut && r.ref && ids.has(r.ref)).map((r) => r.ref as string);
+      if (stop.length) {
+        const changed = await applyBulkResults([], stop, '');
+        if (changed.length) onContactsChanged(changed);
+      }
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="px-4 pt-1 pb-8 space-y-3">
+      <div>
+        <h2 className="text-xl font-bold">{t("Balasan")}</h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{t('Balasan untuk Sapa banyak 7 hari terakhir. Bisa terlambat sampai 30 menit.')}</p>
+      </div>
+      {error ? (
+        <div className="text-center space-y-2 pt-6">
+          <p className="text-sm text-rose-500">{error}</p>
+          <button type="button" onClick={load} className="press px-4 py-2 rounded-full text-sm font-semibold text-white bg-blue-600 dark:bg-blue-500">{t("Coba lagi")}</button>
+        </div>
+      ) : !replies ? (
+        <Loader2 className="w-6 h-6 animate-spin mx-auto mt-8 text-slate-400" />
+      ) : replies.length === 0 ? (
+        <p className="text-center text-sm text-slate-500 dark:text-slate-400 pt-6">{t('Belum ada balasan.')}</p>
+      ) : (
+        <div className={`${card} overflow-hidden divide-y divide-slate-100 dark:divide-white/[0.07]`}>
+          {replies.map((r) => {
+            const contact = r.ref ? contacts.find((c) => c.id === r.ref) : undefined;
+            const name = contact?.name || r.name || `+${r.phone}`;
+            return (
+              <div key={`${r.campaignId}-${r.phone}`} className="px-3.5 py-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-9 h-9 rounded-full bg-slate-100 dark:bg-white/10 flex items-center justify-center text-[12px] font-bold shrink-0">{getInitials(name)}</span>
+                  <button
+                    type="button"
+                    disabled={!contact}
+                    onClick={() => contact && onOpenContact(contact)}
+                    className="flex-1 min-w-0 text-left"
+                  >
+                    <span className="block text-[15px] font-semibold truncate">{name}</span>
+                    <span className="block text-xs text-slate-500 dark:text-slate-400">
+                      {replyTime(r.at)}{r.optOut ? ` · ${t('Minta berhenti')}` : ''}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t('Balas {name} di WhatsApp', { name })}
+                    onClick={() => openWhatsApp(r.phone)}
+                    className="press w-9 h-9 rounded-full flex items-center justify-center bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className={`mt-1.5 ml-[46px] text-[14px] whitespace-pre-wrap ${r.optOut ? 'text-rose-500' : 'text-slate-700 dark:text-slate-200'}`}>
+                  {r.text || t('(foto atau berkas)')}
+                </p>
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );
