@@ -847,8 +847,8 @@ export const App: React.FC = () => {
             onSent={(c) => handleLogChat(c)}
             onBulkSend={
               bulkLinked
-                ? (template, list) => {
-                    setBulkRequest({ title: groupLabel ?? '', template, contacts: list });
+                ? (template, list, ai) => {
+                    setBulkRequest({ title: groupLabel ?? '', template, contacts: list, ai });
                     setGroupLabel(null);
                     setGroupPreset(null);
                     setBulkMode('review');

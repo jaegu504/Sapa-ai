@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getUiLanguage, t } from '../../i18n';
-import { Check, Loader2, Send, Sparkles } from 'lucide-react';
+import { Check, Loader2, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import type { Contact } from '../../types/crm';
 import { Sheet, useSticky } from '../ui/Sheet';
 import { applyContactsFilter } from '../../utils/contactFilters';
 import { WhatsAppIcon } from './DualWhatsAppButton';
 import { openWhatsApp } from '../../utils/whatsapp';
 import { tapHaptic } from '../../services/haptics';
+import { giveAiConsent, hasAiConsent, personNotes, type BulkAiOptions, type BulkStyle } from '../../services/bulkAiService';
 import { generateGroupGreeting, groupGreetingFallback, NAME_PLACEHOLDER, type SapaLanguage } from '../../services/aiDraftService';
 
 export interface GroupSapaSheetProps {
@@ -20,7 +21,7 @@ export interface GroupSapaSheetProps {
   /** Fixed list (e.g. Radar "Perlu disapa") instead of everyone with `label`; `label` is then only the title. */
   presetContacts?: Contact[] | null;
   /** Sapa banyak is on and linked: send everyone through the server instead (goes to Tinjau). */
-  onBulkSend?: (template: string, contacts: Contact[]) => void;
+  onBulkSend?: (template: string, contacts: Contact[], ai?: BulkAiOptions) => void;
 }
 
 /** "Sapa semua": one message for every contact with a label, sent one by one in WhatsApp. */
@@ -39,6 +40,15 @@ export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState<Set<string>>(new Set());
+  const [style, setStyle] = useState<BulkStyle>('hangat');
+  const [askConsent, setAskConsent] = useState(false);
+  const withNotes = useMemo(() => (onBulkSend ? contacts.filter((c) => personNotes(c)).length : 0), [contacts, onBulkSend]);
+
+  const sendWithAi = () => {
+    if (!onBulkSend) return;
+    if (!hasAiConsent()) return setAskConsent(true);
+    onBulkSend(text, contacts, { goal: occasion, style, language });
+  };
 
   useEffect(() => {
     if (!liveLabel) return;
@@ -47,6 +57,7 @@ export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel
     setOccasion('');
     setText(groupGreetingFallback('', lang));
     setSent(new Set());
+    setAskConsent(false);
   }, [liveLabel]);
 
   const write = async () => {
@@ -115,6 +126,57 @@ export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel
               : t('{nama} diganti nama tiap orang.', { nama: NAME_PLACEHOLDER })}
           </p>
           {onBulkSend && (
+            <div className="rounded-[18px] bg-white dark:bg-white/[0.05] border border-slate-200/70 dark:border-white/10 p-3 space-y-2.5">
+              <div className="flex items-center gap-2 text-[13px]">
+                <span className="text-slate-500 dark:text-slate-400">{t('Gaya:')}</span>
+                {(['santai', 'sopan', 'hangat'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    aria-pressed={style === st}
+                    onClick={() => setStyle(st)}
+                    className={`press px-3 py-1 rounded-full font-semibold ${style === st ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'}`}
+                  >
+                    {st === 'santai' ? t('Santai') : st === 'sopan' ? t('Sopan') : t('Hangat')}
+                  </button>
+                ))}
+              </div>
+              {askConsent ? (
+                <div className="space-y-2">
+                  <p className="flex gap-2 text-[13px] text-slate-600 dark:text-slate-300">
+                    <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                    {t('Catatan tiap orang (kabar, bahan obrolan, fakta, tempat kenal) dikirim ke layanan AI untuk menulis pesannya. Nama, nomor, dan daftar kontak tidak ikut dikirim.')}
+                  </p>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setAskConsent(false)} className="press flex-1 py-2 rounded-full text-[13px] font-semibold bg-slate-100 dark:bg-white/10">{t('Batal')}</button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        giveAiConsent();
+                        setAskConsent(false);
+                        onBulkSend(text, contacts, { goal: occasion, style, language });
+                      }}
+                      className="press flex-1 py-2 rounded-full text-[13px] font-semibold text-white bg-blue-600 dark:bg-blue-500"
+                    >
+                      {t('Setuju')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={sendWithAi}
+                  disabled={!contacts.length}
+                  className="press w-full flex flex-col items-center py-2.5 rounded-[16px] text-white bg-gradient-to-r from-blue-600 to-cyan-500 disabled:opacity-50"
+                >
+                  <span className="inline-flex items-center gap-2 text-[14px] font-semibold"><Sparkles className="w-4 h-4" />{t('Tulis dengan AI per orang')}</span>
+                  <span className="text-[12px] opacity-90">{t('{a} punya catatan, {b} pakai pesan di atas', { a: withNotes, b: contacts.length - withNotes })}</span>
+                </button>
+              )}
+              <p className="text-[12px] text-slate-500 dark:text-slate-400">{t('Nama dan nomor tidak dikirim ke AI. Semua pesan Anda tinjau dulu sebelum terkirim.')}</p>
+            </div>
+          )}
+          {onBulkSend && (
             <button
               type="button"
               onClick={() => onBulkSend(text, contacts)}
@@ -122,7 +184,7 @@ export const GroupSapaSheet: React.FC<GroupSapaSheetProps> = ({ label: liveLabel
               className="press w-full flex items-center justify-center gap-2 py-2.5 rounded-full text-[14px] font-semibold text-white bg-[#25D366] disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
-              {t('Kirim lewat Sapa banyak ({n})', { n: contacts.length })}
+              {t('Kirim pesan di atas ke semua ({n})', { n: contacts.length })}
             </button>
           )}
           {onBulkSend && <p className="px-1 text-xs text-slate-500 dark:text-slate-400">{t('Atau satu per satu lewat WhatsApp di bawah, cara lama tanpa server.')}</p>}

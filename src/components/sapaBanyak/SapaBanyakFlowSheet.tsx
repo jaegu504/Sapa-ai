@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../i18n';
-import { Loader2, MessageCircle, Pause, Play, Send, Square } from 'lucide-react';
+import { Loader2, MessageCircle, Pause, Play, RefreshCw, Send, Sparkles, Square } from 'lucide-react';
+import { generateBulkTexts, personNotes, type BulkAiOptions, type BulkAiResult } from '../../services/bulkAiService';
 import type { Contact } from '../../types/crm';
 import { Sheet, useSticky } from '../ui/Sheet';
 import { formatShortDate, getInitials } from '../../utils/display';
@@ -15,7 +16,8 @@ import {
 } from '../../services/sapaBanyakService';
 import { SapaMascot, type MascotPhase } from './SapaMascot';
 
-export type BulkRequest = { title: string; template: string; contacts: Contact[] };
+/** `ai` set = write one text per person from their notes; `template` is the fallback. */
+export type BulkRequest = { title: string; template: string; contacts: Contact[]; ai?: BulkAiOptions };
 
 export interface SapaBanyakFlowSheetProps {
   /** 'review' with a request, 'progress' for the running campaign, null = closed. */
@@ -36,7 +38,7 @@ export interface SapaBanyakFlowSheetProps {
 }
 
 type Skip = BulkSkipReason | 'limit' | 'manual';
-type Row = { contact: Contact; text: string; missing: string[]; skip: Skip | null };
+type Row = { contact: Contact; text: string; missing: string[]; skip: Skip | null; ai?: BulkAiResult['source'] | 'pending' };
 
 const card = 'rounded-[18px] bg-white dark:bg-white/[0.05] border border-slate-200/70 dark:border-white/10';
 const chip = (on: boolean) =>
@@ -65,6 +67,8 @@ export const SapaBanyakFlowSheet: React.FC<SapaBanyakFlowSheetProps> = (props) =
 
 const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({ request, onStarted, onShowProgress, campaign }) => {
   const [rows, setRows] = useState<Row[]>([]);
+  const [aiProgress, setAiProgress] = useState<{ done: number; total: number } | null>(null);
+  const aiRun = useRef(0);
   const [filter, setFilter] = useState<'all' | 'check' | 'skipped'>('all');
   const [editing, setEditing] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -97,17 +101,42 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
         const { text, missing } = renderBulkText(request.template, contact);
         let skip: Skip | null = bulkSkipReason(contact, gap);
         if (!skip) skip = room > 0 ? (room--, null) : 'limit';
-        return { contact, text, missing, skip };
+        const ai: Row['ai'] = request.ai && !skip ? (personNotes(contact) ? 'pending' : 'no_notes') : undefined;
+        return { contact, text, missing, skip, ai };
       })
     );
     setFilter('all');
     setEditing(null);
     setError(null);
+    if (!request.ai) return;
+    // Only people who will actually get a message cost AI quota.
+    const eligible = request.contacts.filter((c) => !bulkSkipReason(c, gap)).slice(0, remaining);
+    const token = ++aiRun.current;
+    setAiProgress({ done: 0, total: eligible.filter((c) => personNotes(c)).length });
+    generateBulkTexts(eligible, request.ai, (done, total) => token === aiRun.current && setAiProgress({ done, total })).then((res) => {
+      if (token !== aiRun.current) return;
+      setAiProgress(null);
+      setRows((list) => list.map((r) => applyAi(r, res.get(r.contact.id))));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
 
+  const applyAi = (r: Row, res?: BulkAiResult): Row => {
+    if (!res) return r.ai === 'pending' ? { ...r, ai: undefined } : r;
+    if (!res.text) return { ...r, ai: res.source };
+    const { text, missing } = renderBulkText(res.text, r.contact);
+    return { ...r, text, missing, ai: res.source };
+  };
+
+  const rewrite = async (r: Row) => {
+    if (!request.ai) return;
+    update(r.contact.id, { ai: 'pending' });
+    const res = await generateBulkTexts([r.contact], request.ai, undefined, { skipCache: true });
+    setRows((list) => list.map((x) => (x.contact.id === r.contact.id ? applyAi({ ...x, ai: undefined }, res.get(r.contact.id)) : x)));
+  };
+
   const ready = rows.filter((r) => !r.skip);
-  const check = ready.filter((r) => r.missing.length || !r.text.trim());
+  const check = ready.filter((r) => r.missing.length || !r.text.trim() || r.ai === 'failed');
   const skipped = rows.filter((r) => r.skip);
   const shown = filter === 'check' ? check : filter === 'skipped' ? skipped : rows;
 
@@ -170,6 +199,12 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
             {t('{ready} siap · {check} perlu dicek · {title}', { ready: ready.length, check: check.length, title: request.title })}
           </p>
         </div>
+        {aiProgress && (
+          <p role="status" className="flex items-center gap-2 text-[13px] text-blue-600 dark:text-cyan-400">
+            <Sparkles className="w-4 h-4" />
+            {t('AI menulis pesan per orang… {done}/{total}', { done: aiProgress.done, total: aiProgress.total })}
+          </p>
+        )}
         <div className="flex gap-2 overflow-x-auto no-scrollbar">
           <button type="button" className={chip(filter === 'all')} onClick={() => setFilter('all')}>{t("Semua")}</button>
           <button type="button" className={chip(filter === 'check')} onClick={() => setFilter('check')}>{t('Perlu dicek ({n})', { n: check.length })}</button>
@@ -178,7 +213,20 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
 
         <div className="space-y-2">
           {shown.map((r) => {
-            const flagged = !r.skip && (r.missing.length > 0 || !r.text.trim());
+            const flagged = !r.skip && (r.missing.length > 0 || !r.text.trim() || r.ai === 'failed');
+            const note = r.skip
+              ? skipText(r.skip)
+              : r.ai === 'pending'
+                ? t('AI sedang menulis…')
+                : r.ai === 'failed'
+                  ? t('AI gagal, pakai pesan biasa')
+                  : r.missing.length || !r.text.trim()
+                    ? t('Kosong: {vars}', { vars: r.missing.join(', ') || t('pesan') })
+                    : r.ai === 'no_notes'
+                      ? t('Belum ada catatan, pakai pesan biasa')
+                      : r.ai === 'ai' || r.ai === 'cache'
+                        ? t('Ditulis AI dari catatan')
+                        : r.contact.phoneNumber;
             return (
               <div key={r.contact.id} className={`${card} p-3 ${r.skip ? 'opacity-60' : ''}`}>
                 <div className="flex items-center gap-2.5">
@@ -186,16 +234,26 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
                   <div className="flex-1 min-w-0">
                     <p className="text-[15px] font-semibold truncate">{r.contact.name}</p>
                     <p className={`text-xs truncate ${r.skip ? 'text-slate-500 dark:text-slate-400' : flagged ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                      {r.skip ? skipText(r.skip) : flagged ? t('Kosong: {vars}', { vars: r.missing.join(', ') || t('pesan') }) : r.contact.phoneNumber}
+                      {(r.ai === 'ai' || r.ai === 'cache') && !flagged && <Sparkles className="inline w-3 h-3 mr-1 -mt-0.5 text-blue-500" />}
+                      {note}
                     </p>
                   </div>
+                  {request.ai && !r.skip && r.ai !== 'pending' && r.ai !== 'no_notes' && (
+                    <button type="button" onClick={() => rewrite(r)} disabled={Boolean(aiProgress)} aria-label={t('Tulis ulang pesan untuk {name}', { name: r.contact.name })} className="press w-8 h-8 rounded-full flex items-center justify-center text-blue-600 dark:text-cyan-400 bg-blue-500/10 disabled:opacity-40">
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   {r.skip !== 'no_bulk' && r.skip !== 'no_phone' && r.skip !== 'recent' && (
                     <button type="button" onClick={() => toggle(r)} className="press px-3 py-1.5 rounded-full text-[13px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-white/10">
                       {r.skip ? t('Ikutkan') : t('Lewati')}
                     </button>
                   )}
                 </div>
-                {!r.skip && (editing === r.contact.id ? (
+                {!r.skip && r.ai === 'pending' ? (
+                  <div className="mt-2 flex items-center gap-2 rounded-[14px] px-3 py-2 bg-slate-50 dark:bg-white/[0.04] text-[13px] text-slate-400">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />{t('AI sedang menulis…')}
+                  </div>
+                ) : !r.skip && (editing === r.contact.id ? (
                   <textarea
                     autoFocus
                     rows={4}
@@ -246,7 +304,7 @@ const Review: React.FC<SapaBanyakFlowSheetProps & { request: BulkRequest }> = ({
         <button
           type="button"
           onClick={send}
-          disabled={sending || !ready.length || !account}
+          disabled={sending || !ready.length || !account || Boolean(aiProgress) || ready.some((r) => r.ai === 'pending')}
           className="press w-full inline-flex items-center justify-center gap-2 py-3 rounded-full text-[15px] font-semibold text-white bg-[#25D366] disabled:opacity-50"
         >
           {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
