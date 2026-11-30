@@ -88,6 +88,7 @@ export const App: React.FC = () => {
   const [sapaContact, setSapaContact] = useState<Contact | null>(null);
   const [labelContact, setLabelContact] = useState<Contact | null>(null);
   const [isLabelManagerOpen, setIsLabelManagerOpen] = useState<boolean>(false);
+  const [isSapaBanyakOpen, setIsSapaBanyakOpen] = useState<boolean>(false);
   const [isSyncOpen, setIsSyncOpen] = useState<boolean>(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
@@ -136,7 +137,7 @@ export const App: React.FC = () => {
         ? 'draft'
         : selectedContact
           ? 'dossier'
-          : isEditModalOpen || isSyncOpen || logEncounterContact || isUpdateModalOpen || sapaContact || labelContact || isLabelManagerOpen || resyncResult
+          : isEditModalOpen || isSyncOpen || logEncounterContact || isUpdateModalOpen || sapaContact || labelContact || isLabelManagerOpen || isSapaBanyakOpen || resyncResult
             ? 'other'
             : 'shell',
     ready: !loading,
@@ -290,6 +291,7 @@ export const App: React.FC = () => {
     if (logEncounterContact) return setLogEncounterContact(null), true;
     if (isEditModalOpen) return setIsEditModalOpen(false), setEditingContact(null), true;
     if (isLabelManagerOpen) return setIsLabelManagerOpen(false), true;
+    if (isSapaBanyakOpen) return setIsSapaBanyakOpen(false), true;
     if (isUpdateModalOpen) {
       // The new-key reinstall warning stays until a backup exists.
       if (!(appUpdate && needsReinstall(appUpdate) && !hasMadeBackup())) setIsUpdateModalOpen(false);
@@ -720,6 +722,8 @@ export const App: React.FC = () => {
                       onCheckUpdate={handleCheckAppUpdate}
                       onOpenUpdate={() => setIsUpdateModalOpen(true)}
                       onOpenLabels={() => setIsLabelManagerOpen(true)}
+                      isSapaBanyakOpen={isSapaBanyakOpen}
+                      onSapaBanyakOpenChange={setIsSapaBanyakOpen}
                       onImportPhone={() => setIsSyncOpen(true)}
                       onExportBackup={handleExportBackup}
                       onRestoreBackup={handleRestoreBackup}

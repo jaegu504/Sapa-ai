@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { t } from '../../i18n';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -12,6 +13,8 @@ import {
   Palette,
   Repeat,
   Rocket,
+  Send,
+  Server,
   Smartphone,
   Tag,
   Trash2,
@@ -21,6 +24,8 @@ import type { ThemePreference } from '../../services/themeService';
 import type { UiLanguage } from '../../i18n';
 import { CURRENT_APP_VERSION } from '../../services/updateService';
 import { getDefaultCycleDays, setDefaultCycleDays } from '../../services/settingsService';
+import { getServerLink, getWaAccounts, isLinked, isSapaBanyakEnabled, setSapaBanyakEnabled, type WaAccount } from '../../services/sapaBanyakService';
+import { SapaBanyakSheet, accountName } from './SapaBanyakSheet';
 
 export interface SettingsViewProps {
   contactsCount: number;
@@ -36,6 +41,9 @@ export interface SettingsViewProps {
   onCheckUpdate: () => void;
   onOpenUpdate: () => void;
   onOpenLabels: () => void;
+  /** Sapa banyak sheet; the open state lives in App so the Android back button can close it. */
+  isSapaBanyakOpen: boolean;
+  onSapaBanyakOpenChange: (open: boolean) => void;
   onImportPhone: () => void;
   onExportBackup: () => void;
   onRestoreBackup: (jsonText: string) => void;
@@ -100,6 +108,25 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [resetStep, setResetStep] = useState<0 | 1>(0);
   const [resetText, setResetText] = useState('');
+  const [banyakOn, setBanyakOn] = useState(() => isSapaBanyakEnabled());
+  const [hasServer, setHasServer] = useState(() => !!getServerLink());
+  const [waAccounts, setWaAccounts] = useState<WaAccount[] | null>(null);
+
+  // One quiet status check so the rows can say "Tersambung" / "Pribadi siap" (also wakes a sleeping server).
+  useEffect(() => {
+    const link = banyakOn ? getServerLink() : null;
+    if (!link) return;
+    let alive = true;
+    getWaAccounts(link).then((a) => alive && setWaAccounts(a)).catch(() => alive && setWaAccounts(null));
+    return () => {
+      alive = false;
+    };
+  }, [banyakOn]);
+
+  const linkedWa = (waAccounts ?? []).filter(isLinked);
+  useEffect(() => {
+    if (!props.isSapaBanyakOpen) setHasServer(!!getServerLink());
+  }, [props.isSapaBanyakOpen]);
 
   const themes: { id: ThemePreference; label: string }[] = [
     { id: 'light', label: t('Terang') },
@@ -116,6 +143,53 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
   return (
     <div className="w-full max-w-2xl mx-auto px-4 pt-3 pb-32 space-y-6 text-slate-900 dark:text-white">
       <h1 className="text-[32px] leading-tight font-extrabold tracking-tight">{t("Pengaturan")}</h1>
+
+      <Group title={t("Sapa banyak · Beta")}>
+        {/* label: the whole row toggles, not just the 20px box */}
+        <label className="block cursor-pointer">
+        <Row icon={<Icon color="bg-emerald-500"><Send className="w-4 h-4" /></Icon>} label={t("Sapa banyak")}>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label={t("Sapa banyak")}
+            checked={banyakOn}
+            onChange={(e) => {
+              setSapaBanyakEnabled(e.target.checked);
+              setBanyakOn(e.target.checked);
+            }}
+            className="w-5 h-5 accent-emerald-500"
+          />
+        </Row>
+        </label>
+        {banyakOn && (
+          <>
+            <Row
+              icon={<Icon color="bg-slate-500"><Server className="w-4 h-4" /></Icon>}
+              label={t("Server")}
+              value={!hasServer ? t('Belum diatur') : waAccounts ? t('Tersambung') : t('Belum tersambung')}
+              onClick={() => props.onSapaBanyakOpenChange(true)}
+            />
+            <Row
+              icon={<Icon color="bg-green-500"><Smartphone className="w-4 h-4" /></Icon>}
+              label={t("Akun WhatsApp")}
+              value={linkedWa.length ? t('{name} siap', { name: linkedWa.map((a) => accountName(a.id)).join(' + ') }) : t('Belum tersambung')}
+              onClick={() => props.onSapaBanyakOpenChange(true)}
+            />
+          </>
+        )}
+      </Group>
+      {!banyakOn && <p className="-mt-4 px-4 text-xs text-slate-500 dark:text-slate-400">{t("Kirim pesan personal ke banyak orang lewat server Kirimrasa Web Anda.")}</p>}
+      {createPortal(
+        <SapaBanyakSheet
+          isOpen={props.isSapaBanyakOpen}
+          onClose={() => props.onSapaBanyakOpenChange(false)}
+          onAccounts={(a) => {
+            setWaAccounts(a);
+            setHasServer(!!getServerLink());
+          }}
+        />,
+        document.body,
+      )}
 
       <Group title={t("Umum")}>
         <Row icon={<Icon color="bg-indigo-500"><Palette className="w-4 h-4" /></Icon>} label={t("Tema")}>
