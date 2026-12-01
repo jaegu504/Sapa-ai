@@ -734,4 +734,5 @@ export const TR: Record<string, string> = {
   "Lama istirahat": "Mola süresi",
   "Setiap": "Her",
   "{m} menit setiap {e} pesan": "Her {e} mesajda {m} dakika",
+  "Ini server gateway untuk aplikasi Kirimrasa, bukan server Kirimrasa Web. Pakai alamat server Kirimrasa Web Anda (yang Anda buka di browser untuk kirim massal) dan APP_PASSWORD-nya.": "Bu, Kirimrasa uygulamasının ağ geçidi sunucusu; Kirimrasa Web sunucusu değil. Kirimrasa Web sunucunuzun adresini (toplu gönderim için tarayıcıda açtığınız) ve onun APP_PASSWORD değerini kullanın.",
 };

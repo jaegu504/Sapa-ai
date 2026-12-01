@@ -43,4 +43,11 @@ describe('sapaBanyakService', () => {
     expect(a).toMatchObject({ customMinSec: 10, customMaxSec: 15, pauseMin: 1, batchSize: 100 });
     expect(delayRange({ ...a, preset: 'OPTIMAL' })).toEqual([25, 65]);
   });
+
+  it('recognises the Kirimrasa app gateway server', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url.endsWith('/app/api/me') ? new Response('Cannot GET /app/api/me', { status: 404 })
+        : new Response(JSON.stringify({ service: 'Kirimrasa WhatsApp Gateway', status: 'UP' }))));
+    await expect(testServer(link)).rejects.toMatchObject({ kind: 'gateway' });
+  });
 });

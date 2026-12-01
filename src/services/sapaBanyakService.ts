@@ -12,7 +12,7 @@ export interface WaAccount { id: WaAccountId; status: WaStatus; phone: string | 
 export interface ServerLink { url: string; password: string }
 
 export type SapaBanyakErrorKind =
-  | 'offline' | 'unreachable' | 'asleep' | 'suspended' | 'bad_password' | 'too_many' | 'not_web' | 'outdated' | 'server';
+  | 'offline' | 'unreachable' | 'asleep' | 'suspended' | 'bad_password' | 'too_many' | 'not_web' | 'gateway' | 'outdated' | 'server';
 
 export class SapaBanyakError extends Error {
   constructor(public kind: SapaBanyakErrorKind, public code = '') {
@@ -117,7 +117,25 @@ async function call<T>(link: ServerLink, path: string, body?: unknown, method?: 
   return data as T;
 }
 
-export const testServer = (link: ServerLink) => call<{ ok: boolean; version?: string }>(link, '/me');
+export async function testServer(link: ServerLink): Promise<{ ok: boolean; version?: string }> {
+  try {
+    return await call<{ ok: boolean; version?: string }>(link, '/me');
+  } catch (err) {
+    // The Kirimrasa Android app's own gateway server has no web part: say so instead of a vague error.
+    if (err instanceof SapaBanyakError && err.kind === 'not_web' && (await isGatewayOnly(link.url))) throw new SapaBanyakError('gateway');
+    throw err;
+  }
+}
+
+async function isGatewayOnly(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${url}/`);
+    const data = await res.json();
+    return typeof data?.service === 'string' && /gateway/i.test(data.service);
+  } catch {
+    return false;
+  }
+}
 export const getWaAccounts = (link: ServerLink) => call<WaAccount[]>(link, '/accounts');
 export const requestPairingCode = (link: ServerLink, id: WaAccountId, phone: string) =>
   call<{ code: string }>(link, `/accounts/${id}/pair`, { phone });
@@ -198,6 +216,7 @@ export function errorText(err: unknown): string {
     case 'bad_password': return t('Kata sandi salah. Periksa APP_PASSWORD atau API_KEY server.');
     case 'too_many': return t('Terlalu banyak percobaan. Tunggu satu menit, lalu coba lagi.');
     case 'outdated': return t('Server Kirimrasa Web masih versi lama. Buka dasbor Render → layanan kirimrasa → Manual Deploy → Deploy latest commit, tunggu selesai, lalu coba lagi.');
+    case 'gateway': return t('Ini server gateway untuk aplikasi Kirimrasa, bukan server Kirimrasa Web. Pakai alamat server Kirimrasa Web Anda (yang Anda buka di browser untuk kirim massal) dan APP_PASSWORD-nya.');
     case 'not_web': return t('Alamat ini bukan server Kirimrasa Web, atau APP_PASSWORD belum diatur di server.');
   }
   switch (e.code) {

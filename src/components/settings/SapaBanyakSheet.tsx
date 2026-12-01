@@ -350,7 +350,7 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
         )}
 
         <AnimatePresence initial={false}>
-          {link && accounts && (
+          {link && accounts && !editing && (
             <motion.div
               key="accounts"
               initial={{ opacity: 0, y: 12 }}
