@@ -44,6 +44,7 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
   const [pairing, setPairing] = useState<Pairing | null>(null);
   const [confirmOff, setConfirmOff] = useState<WaAccountId | null>(null);
   const [accountError, setAccountError] = useState('');
+  const [accountNote, setAccountNote] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [copied, setCopied] = useState(false);
   const [openError, setOpenError] = useState('');
@@ -111,6 +112,7 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
     setServerMsg(null);
     setEditing(false);
     setReady({});
+    setAccountNote('');
     if (l) {
       const cached = getCachedAccounts();
       if (cached) setAccounts(cached);
@@ -173,13 +175,19 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
     try {
       // Normalise on the phone (Turkish 05xx…, Indonesian 08…) so the server never guesses the country.
       const phone = normalizePhoneNumber(pairing.phone) || pairing.phone.trim();
-      const { code } = await requestPairingCode(link, pairing.id, phone);
+      const { code, linked } = await requestPairingCode(link, pairing.id, phone);
       rememberPhone(pairing.id, phone);
+      if (linked || !code) {
+        setPairing(null);
+        setAccountNote(t('{phone} sudah login di server (misalnya lewat aplikasi Kirimrasa). Langsung dipakai, tanpa kode.', { phone }));
+        return loadAccounts(link);
+      }
       pairing.phone = phone;
       setPairing({ ...pairing, busy: false, error: undefined, expired: false, code });
     } catch (err) {
       if (err instanceof SapaBanyakError && err.code === 'ALREADY_CONNECTED') {
         setPairing(null);
+        setAccountNote(t('Akun ini sudah tersambung.'));
         return loadAccounts(link);
       }
       setPairing({ ...pairing, busy: false, error: errorText(err) });
@@ -525,6 +533,18 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
                     className="mt-3 flex justify-center items-center gap-1.5 text-[13px] font-semibold text-emerald-600 dark:text-emerald-400"
                   >
                     <CheckCircle2 className="w-4 h-4" />{t("Siap dipakai untuk Sapa banyak")}
+                  </motion.p>
+                )}
+              </AnimatePresence>
+              <AnimatePresence>
+                {accountNote && (
+                  <motion.p
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    className="mt-2 flex justify-center gap-1.5 text-[13px] text-emerald-700 dark:text-emerald-300 text-center"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />{accountNote}
                   </motion.p>
                 )}
               </AnimatePresence>

@@ -742,4 +742,6 @@ export const TR: Record<string, string> = {
   "Salin & buka WA Business": "Kopyala ve WA Business'ı aç",
   "Salin & buka WhatsApp": "Kopyala ve WhatsApp'ı aç",
   "Ini server gateway aplikasi Kirimrasa yang belum diperbarui untuk Sapa banyak. Buka Render → layanan gateway → Manual Deploy → Deploy latest commit, lalu pakai API_KEY dari aplikasi Kirimrasa sebagai kata sandi.": "Bu, Toplu Sapa için henüz güncellenmemiş Kirimrasa uygulama ağ geçidi. Render → ağ geçidi servisi → Manual Deploy → Deploy latest commit yapın, sonra şifre olarak Kirimrasa uygulamasındaki API_KEY'i kullanın.",
+  "{phone} sudah login di server (misalnya lewat aplikasi Kirimrasa). Langsung dipakai, tanpa kode.": "{phone} sunucuda zaten oturum açmış (ör. Kirimrasa uygulamasıyla). Kod gerekmeden hemen kullanılıyor.",
+  "WhatsApp ini dipakai bersama aplikasi Kirimrasa. Putuskan dari aplikasi Kirimrasa supaya aplikasinya tidak ikut keluar.": "Bu WhatsApp Kirimrasa uygulamasıyla ortak kullanılıyor. Uygulama da çıkış yapmasın diye bağlantıyı Kirimrasa uygulamasından kesin.",
 };

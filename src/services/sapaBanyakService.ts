@@ -138,7 +138,8 @@ async function isGatewayOnly(url: string): Promise<boolean> {
 }
 export const getWaAccounts = (link: ServerLink) => call<WaAccount[]>(link, '/accounts');
 export const requestPairingCode = (link: ServerLink, id: WaAccountId, phone: string) =>
-  call<{ code: string }>(link, `/accounts/${id}/pair`, { phone });
+  // `linked`: the number is already logged in on the server (e.g. in the Kirimrasa app); no code needed
+  call<{ code?: string; linked?: boolean }>(link, `/accounts/${id}/pair`, { phone });
 export const disconnectWa = (link: ServerLink, id: WaAccountId) => call<{ ok: boolean }>(link, `/accounts/${id}/disconnect`, {});
 
 // ---------- send safety (Kirimrasa's "Keamanan pengiriman", stored on the server) ----------
@@ -222,6 +223,7 @@ export function errorText(err: unknown): string {
   switch (e.code) {
     case 'INVALID_PHONE': return t('Nomor tidak valid. Tulis dengan kode negara, misal 62812… atau 90532….');
     case 'ALREADY_CONNECTED': return t('Akun ini sudah tersambung.');
+    case 'SHARED_SESSION': return t('WhatsApp ini dipakai bersama aplikasi Kirimrasa. Putuskan dari aplikasi Kirimrasa supaya aplikasinya tidak ikut keluar.');
     case 'PAIR_FAILED': return t('Gagal meminta kode. Coba lagi sebentar lagi.');
     case 'FILE_TOO_LARGE': return t('Lampiran terlalu besar. Maksimal 16 MB per file.');
     case 'UPLOAD_MISSING': return t('Lampiran hilang dari server. Pilih lagi lalu kirim ulang.');
