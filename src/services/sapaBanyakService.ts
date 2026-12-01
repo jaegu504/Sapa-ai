@@ -84,13 +84,13 @@ export function errorFor(status: number, code: string, text: string): SapaBanyak
   return new SapaBanyakError('server', code || String(status));
 }
 
-async function call<T>(link: ServerLink, path: string, body?: unknown): Promise<T> {
+async function call<T>(link: ServerLink, path: string, body?: unknown, method?: 'PUT'): Promise<T> {
   let res: Response;
   const ctrl = new AbortController(); // not AbortSignal.timeout: missing in older Android WebViews
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     res = await fetch(`${link.url}/app/api${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
+      method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: {
         Authorization: `Bearer ${link.password}`,
         ...(body === undefined ? {} : { 'Content-Type': body instanceof Blob ? body.type || 'application/octet-stream' : 'application/json' }),
@@ -122,6 +122,30 @@ export const getWaAccounts = (link: ServerLink) => call<WaAccount[]>(link, '/acc
 export const requestPairingCode = (link: ServerLink, id: WaAccountId, phone: string) =>
   call<{ code: string }>(link, `/accounts/${id}/pair`, { phone });
 export const disconnectWa = (link: ServerLink, id: WaAccountId) => call<{ ok: boolean }>(link, `/accounts/${id}/disconnect`, {});
+
+// ---------- send safety (Kirimrasa's "Keamanan pengiriman", stored on the server) ----------
+
+export type SpeedPreset = 'CONSERVATIVE' | 'OPTIMAL' | 'TURBO' | 'CUSTOM';
+export interface AntiBan { preset: SpeedPreset; customMinSec: number; customMaxSec: number; typingSim: boolean; pauseMin: number; batchSize: number }
+/** Same seconds between contacts as Kirimrasa (lib/message.js). */
+export const SPEED_PRESETS: Record<Exclude<SpeedPreset, 'CUSTOM'>, [number, number]> = { CONSERVATIVE: [35, 75], OPTIMAL: [25, 65], TURBO: [15, 30] };
+const clampInt = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
+/** Kirimrasa's own limits: 10-295 s minimum, maximum at least minimum + 5 (up to 300), break 1-60 min every 5-100 messages. */
+export function sanitizeAntiBan(a: AntiBan): AntiBan {
+  const min = clampInt(a.customMinSec, 10, 295);
+  return {
+    preset: (['CONSERVATIVE', 'OPTIMAL', 'TURBO', 'CUSTOM'] as const).includes(a.preset) ? a.preset : 'OPTIMAL',
+    customMinSec: min,
+    customMaxSec: clampInt(a.customMaxSec, min + 5, 300),
+    typingSim: a.typingSim !== false,
+    pauseMin: clampInt(a.pauseMin, 1, 60),
+    batchSize: clampInt(a.batchSize, 5, 100),
+  };
+}
+export const delayRange = (a: AntiBan): [number, number] => (a.preset === 'CUSTOM' ? [a.customMinSec, a.customMaxSec] : SPEED_PRESETS[a.preset]);
+export const getAntiBan = async (link: ServerLink) => (await call<{ antiBan: AntiBan }>(link, '/settings')).antiBan;
+export const saveAntiBan = async (link: ServerLink, antiBan: AntiBan) =>
+  (await call<{ antiBan: AntiBan }>(link, '/settings', { antiBan: sanitizeAntiBan(antiBan) }, 'PUT')).antiBan;
 
 /** Wakes a linked account and says whether it can send now (Kirimrasa's "Tes kesiapan"). */
 export const checkWa = (link: ServerLink, id: WaAccountId) => call<{ ready: boolean }>(link, `/accounts/${id}/check`, {});

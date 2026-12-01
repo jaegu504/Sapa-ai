@@ -13,6 +13,7 @@ import {
   Palette,
   Repeat,
   Rocket,
+  ShieldCheck,
   MessageCircle,
   Gauge,
   Hourglass,
@@ -53,6 +54,7 @@ export interface SettingsViewProps {
   onSapaBanyakOpenChange: (open: boolean) => void;
   onOpenBulkReplies?: () => void;
   onOpenKirimrasaImport?: () => void;
+  onOpenSendSafety?: () => void;
   onImportPhone: () => void;
   onExportBackup: () => void;
   onRestoreBackup: (jsonText: string) => void;
@@ -216,6 +218,11 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
                 {hasServer && props.onOpenBulkReplies && (
                   <motion.div variants={rowIn}>
                     <Row icon={<Icon color="bg-blue-500"><MessageCircle className="w-4 h-4" /></Icon>} label={t("Balasan")} onClick={props.onOpenBulkReplies} />
+                  </motion.div>
+                )}
+                {hasServer && props.onOpenSendSafety && (
+                  <motion.div variants={rowIn}>
+                    <Row icon={<Icon color="bg-teal-600"><ShieldCheck className="w-4 h-4" /></Icon>} label={t("Keamanan pengiriman")} onClick={props.onOpenSendSafety} />
                   </motion.div>
                 )}
                 <motion.div variants={rowIn}>

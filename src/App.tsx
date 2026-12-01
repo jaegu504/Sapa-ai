@@ -47,6 +47,7 @@ import { ResyncDialog } from './components/kinship/ResyncDialog';
 import { SettingsView } from './components/settings/SettingsView';
 import { LabelManagerSheet } from './components/settings/LabelManagerSheet';
 import { KirimrasaImportSheet } from './components/settings/KirimrasaImportSheet';
+import { SendSafetySheet } from './components/settings/SendSafetySheet';
 import { AiDraftModal } from './components/crm/AiDraftModal';
 import { EditContactModal } from './components/crm/EditContactModal';
 import { DeviceEmulatorFrame } from './components/ui/DeviceEmulatorFrame';
@@ -94,6 +95,7 @@ export const App: React.FC = () => {
   const [isLabelManagerOpen, setIsLabelManagerOpen] = useState<boolean>(false);
   const [isSapaBanyakOpen, setIsSapaBanyakOpen] = useState<boolean>(false);
   const [isKrImportOpen, setIsKrImportOpen] = useState<boolean>(false);
+  const [isSendSafetyOpen, setIsSendSafetyOpen] = useState<boolean>(false);
   const [bulkMode, setBulkMode] = useState<'review' | 'progress' | 'replies' | null>(null);
   const [bulkRequest, setBulkRequest] = useState<BulkRequest | null>(null);
   const [isSyncOpen, setIsSyncOpen] = useState<boolean>(false);
@@ -144,7 +146,7 @@ export const App: React.FC = () => {
         ? 'draft'
         : selectedContact
           ? 'dossier'
-          : isEditModalOpen || isSyncOpen || logEncounterContact || isUpdateModalOpen || sapaContact || labelContact || isLabelManagerOpen || isSapaBanyakOpen || isKrImportOpen || bulkMode || resyncResult
+          : isEditModalOpen || isSyncOpen || logEncounterContact || isUpdateModalOpen || sapaContact || labelContact || isLabelManagerOpen || isSapaBanyakOpen || isKrImportOpen || isSendSafetyOpen || bulkMode || resyncResult
             ? 'other'
             : 'shell',
     ready: !loading,
@@ -310,6 +312,7 @@ export const App: React.FC = () => {
     if (isSapaBanyakOpen) return setIsSapaBanyakOpen(false), true;
     if (bulkMode) return setBulkMode(null), true;
     if (isKrImportOpen) return setIsKrImportOpen(false), true;
+    if (isSendSafetyOpen) return setIsSendSafetyOpen(false), true;
     if (isUpdateModalOpen) {
       // The new-key reinstall warning stays until a backup exists.
       if (!(appUpdate && needsReinstall(appUpdate) && !hasMadeBackup())) setIsUpdateModalOpen(false);
@@ -774,6 +777,7 @@ export const App: React.FC = () => {
                       onSapaBanyakOpenChange={setIsSapaBanyakOpen}
                       onOpenBulkReplies={() => setBulkMode('replies')}
                       onOpenKirimrasaImport={() => setIsKrImportOpen(true)}
+                      onOpenSendSafety={() => setIsSendSafetyOpen(true)}
                       onImportPhone={() => setIsSyncOpen(true)}
                       onExportBackup={handleExportBackup}
                       onRestoreBackup={handleRestoreBackup}
@@ -860,6 +864,8 @@ export const App: React.FC = () => {
                 : undefined
             }
           />
+
+          <SendSafetySheet isOpen={isSendSafetyOpen} onClose={() => setIsSendSafetyOpen(false)} />
 
           <KirimrasaImportSheet
             isOpen={isKrImportOpen}

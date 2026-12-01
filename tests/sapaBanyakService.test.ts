@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { errorFor, getWaAccounts, normalizeServerUrl, SapaBanyakError, testServer } from '../src/services/sapaBanyakService';
+import { delayRange, sanitizeAntiBan, errorFor, getWaAccounts, normalizeServerUrl, SapaBanyakError, testServer } from '../src/services/sapaBanyakService';
 
 const link = { url: 'https://kr.example.com', password: 'pw' };
 
@@ -36,5 +36,11 @@ describe('sapaBanyakService', () => {
   it('reports an unreachable server', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
     await expect(testServer(link)).rejects.toMatchObject({ kind: 'unreachable' } satisfies Partial<SapaBanyakError>);
+  });
+
+  it('keeps send safety inside Kirimrasa limits', () => {
+    const a = sanitizeAntiBan({ preset: 'CUSTOM', customMinSec: 3, customMaxSec: 4, typingSim: true, pauseMin: 0, batchSize: 500 });
+    expect(a).toMatchObject({ customMinSec: 10, customMaxSec: 15, pauseMin: 1, batchSize: 100 });
+    expect(delayRange({ ...a, preset: 'OPTIMAL' })).toEqual([25, 65]);
   });
 });
