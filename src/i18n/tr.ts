@@ -735,4 +735,11 @@ export const TR: Record<string, string> = {
   "Setiap": "Her",
   "{m} menit setiap {e} pesan": "Her {e} mesajda {m} dakika",
   "Ini server gateway untuk aplikasi Kirimrasa, bukan server Kirimrasa Web. Pakai alamat server Kirimrasa Web Anda (yang Anda buka di browser untuk kirim massal) dan APP_PASSWORD-nya.": "Bu, Kirimrasa uygulamasının ağ geçidi sunucusu; Kirimrasa Web sunucusu değil. Kirimrasa Web sunucunuzun adresini (toplu gönderim için tarayıcıda açtığınız) ve onun APP_PASSWORD değerini kullanın.",
+  "Hapus nomor": "Numarayı sil",
+  "Untuk {phone}": "{phone} için",
+  "Ganti nomor": "Numarayı değiştir",
+  "Tersalin, membuka WhatsApp…": "Kopyalandı, WhatsApp açılıyor…",
+  "Salin & buka WA Business": "Kopyala ve WA Business'ı aç",
+  "Salin & buka WhatsApp": "Kopyala ve WhatsApp'ı aç",
+  "Ini server gateway aplikasi Kirimrasa yang belum diperbarui untuk Sapa banyak. Buka Render → layanan gateway → Manual Deploy → Deploy latest commit, lalu pakai API_KEY dari aplikasi Kirimrasa sebagai kata sandi.": "Bu, Toplu Sapa için henüz güncellenmemiş Kirimrasa uygulama ağ geçidi. Render → ağ geçidi servisi → Manual Deploy → Deploy latest commit yapın, sonra şifre olarak Kirimrasa uygulamasındaki API_KEY'i kullanın.",
 };

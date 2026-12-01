@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { t } from '../../i18n';
-import { Activity, AlertCircle, Check, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, Loader2, Pencil, RefreshCw, Server, Smartphone, X } from 'lucide-react';
+import { Activity, AlertCircle, Check, CheckCircle2, Copy, Eye, EyeOff, Loader2, Pencil, RefreshCw, Server, Smartphone, X } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { WhatsAppLauncher } from '../../utils/whatsapp';
+import { normalizePhoneNumber } from '../../utils/phone';
 import { tapHaptic } from '../../services/haptics';
 import { Sheet } from '../ui/Sheet';
 import {
@@ -170,8 +171,11 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
     if (!pairing.phone.trim()) return setPairing({ ...pairing, error: t('Tulis nomor WhatsApp yang akan disambungkan.') });
     setPairing({ ...pairing, busy: true, error: undefined, code: undefined, expired: false });
     try {
-      const { code } = await requestPairingCode(link, pairing.id, pairing.phone.trim());
-      rememberPhone(pairing.id, pairing.phone.trim());
+      // Normalise on the phone (Turkish 05xx…, Indonesian 08…) so the server never guesses the country.
+      const phone = normalizePhoneNumber(pairing.phone) || pairing.phone.trim();
+      const { code } = await requestPairingCode(link, pairing.id, phone);
+      rememberPhone(pairing.id, phone);
+      pairing.phone = phone;
       setPairing({ ...pairing, busy: false, error: undefined, expired: false, code });
     } catch (err) {
       if (err instanceof SapaBanyakError && err.code === 'ALREADY_CONNECTED') {
@@ -425,16 +429,24 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
                           <div className="pt-3 space-y-2">
                             {!pairing.code || pairing.expired ? (
                               <>
+                                <div className="relative">
                                 <input
                                   autoFocus
+                                  onFocus={(e) => e.target.select()}
                                   value={pairing.phone}
                                   onChange={(e) => setPairing({ ...pairing, phone: e.target.value })}
                                   onKeyDown={(e) => e.key === 'Enter' && handleRequestCode()}
                                   aria-label={t("Nomor WhatsApp")}
                                   placeholder={t("Nomor WhatsApp, misal 62812… atau 90532…")}
                                   inputMode="tel"
-                                  className={input}
+                                  className={`${input} pr-11`}
                                 />
+                                {pairing.phone && (
+                                  <button type="button" aria-label={t('Hapus nomor')} onClick={() => setPairing({ ...pairing, phone: '', error: undefined })} className="press absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-slate-400">
+                                    <X className="w-4 h-4" />
+                                  </button>
+                                )}
+                                </div>
                                 <motion.button whileTap={{ scale: 0.97 }} type="button" onClick={handleRequestCode} disabled={pairing.busy} className={`${primary} w-full`}>
                                   {pairing.busy && <Loader2 className="w-4 h-4 animate-spin" />}
                                   {pairing.expired ? t('Minta kode baru') : t('Minta kode')}
@@ -457,19 +469,28 @@ export const SapaBanyakSheet: React.FC<SapaBanyakSheetProps> = ({ isOpen, onClos
                                     </motion.span>
                                   ))}
                                 </p>
-                                <div className="mb-3 flex gap-2">
-                                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => copyCode(pairing.code!)} className="press flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full text-[14px] font-semibold bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10">
-                                    <AnimatePresence mode="popLayout" initial={false}>
-                                      <motion.span key={copied ? 'ok' : 'copy'} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.5, opacity: 0, transition: { duration: 0.1 } }} transition={{ type: 'spring', stiffness: 500, damping: 22 }} className="inline-flex items-center gap-1.5">
-                                        {copied ? <Check className="w-4 h-4 text-emerald-600" strokeWidth={3} /> : <Copy className="w-4 h-4" />}
-                                        {copied ? t('Tersalin') : t('Salin kode')}
-                                      </motion.span>
-                                    </AnimatePresence>
-                                  </motion.button>
-                                  <motion.button whileTap={{ scale: 0.96 }} type="button" onClick={() => openWa(a.id)} className="press flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full text-[14px] font-semibold text-white bg-[#25D366]">
-                                    <ExternalLink className="w-4 h-4" />{a.id === 'business' ? t('Buka WA Business') : t('Buka WhatsApp')}
-                                  </motion.button>
-                                </div>
+                                <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
+                                  {t('Untuk {phone}', { phone: pairing.phone })} ·{' '}
+                                  <button type="button" onClick={() => setPairing({ ...pairing, code: undefined, expired: false, error: undefined })} className="font-semibold text-blue-600 dark:text-cyan-400">
+                                    {t('Ganti nomor')}
+                                  </button>
+                                </p>
+                                <motion.button
+                                  whileTap={{ scale: 0.97 }}
+                                  type="button"
+                                  onClick={async () => {
+                                    await copyCode(pairing.code!);
+                                    openWa(a.id);
+                                  }}
+                                  className="press mb-3 w-full inline-flex items-center justify-center gap-2 py-3 rounded-full text-[15px] font-semibold text-white bg-[#25D366]"
+                                >
+                                  <AnimatePresence mode="popLayout" initial={false}>
+                                    <motion.span key={copied ? 'ok' : 'copy'} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.5, opacity: 0, transition: { duration: 0.1 } }} transition={{ type: 'spring', stiffness: 500, damping: 22 }} className="flex">
+                                      {copied ? <Check className="w-4 h-4" strokeWidth={3} /> : <Copy className="w-4 h-4" />}
+                                    </motion.span>
+                                  </AnimatePresence>
+                                  {copied ? t('Tersalin, membuka WhatsApp…') : a.id === 'business' ? t('Salin & buka WA Business') : t('Salin & buka WhatsApp')}
+                                </motion.button>
                                 {openError && <p className="mb-2 text-xs text-rose-500">{openError}</p>}
                                 <ol className="text-left text-[13px] text-slate-600 dark:text-slate-300 list-decimal pl-5 space-y-0.5">
                                   <li>{t("Buka WhatsApp di HP dengan nomor itu.")}</li>

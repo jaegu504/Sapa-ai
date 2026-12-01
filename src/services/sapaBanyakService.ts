@@ -216,7 +216,7 @@ export function errorText(err: unknown): string {
     case 'bad_password': return t('Kata sandi salah. Periksa APP_PASSWORD atau API_KEY server.');
     case 'too_many': return t('Terlalu banyak percobaan. Tunggu satu menit, lalu coba lagi.');
     case 'outdated': return t('Server Kirimrasa Web masih versi lama. Buka dasbor Render → layanan kirimrasa → Manual Deploy → Deploy latest commit, tunggu selesai, lalu coba lagi.');
-    case 'gateway': return t('Ini server gateway untuk aplikasi Kirimrasa, bukan server Kirimrasa Web. Pakai alamat server Kirimrasa Web Anda (yang Anda buka di browser untuk kirim massal) dan APP_PASSWORD-nya.');
+    case 'gateway': return t('Ini server gateway aplikasi Kirimrasa yang belum diperbarui untuk Sapa banyak. Buka Render → layanan gateway → Manual Deploy → Deploy latest commit, lalu pakai API_KEY dari aplikasi Kirimrasa sebagai kata sandi.');
     case 'not_web': return t('Alamat ini bukan server Kirimrasa Web, atau APP_PASSWORD belum diatur di server.');
   }
   switch (e.code) {
